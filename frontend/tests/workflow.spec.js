@@ -30,7 +30,7 @@ test('abre correção sem tela branca quando o backend retorna prévia sem field
 });
 
 async function login(page, password = 'frontend-test-password') {
-  await page.getByRole('textbox', { name: 'Usuário', exact: true }).fill('contador');
+  await page.getByRole('textbox', { name: 'E-mail', exact: true }).fill('contador@example.test');
   await page.getByLabel(/^Senha/).fill(password);
   await page.getByRole('button', { name: 'Entrar no sistema' }).click();
 }
@@ -49,7 +49,7 @@ test('fluxo real: login, empresa, política, rascunho, versão e histórico', as
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await login(page, 'senha-incorreta');
-  await expect(page.getByRole('alert')).toContainText('Usuário ou senha incorretos');
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos');
   await login(page);
   await expect(page.getByRole('heading', { name: 'Visão geral', exact: true })).toBeVisible();
   await page.getByRole('navigation').getByRole('link', { name: 'Empresas', exact: true }).click();
@@ -116,17 +116,17 @@ test('navegação e layout em celular, sem rolagem horizontal', async ({ page })
   await expect(page.getByRole('button', { name: 'Entrar no sistema' })).toBeVisible();
   await page.screenshot({ path: 'test-results/login-mobile.png', fullPage: true });
   await login(page);
-  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
   await page.getByRole('navigation').getByRole('link', { name: 'Rascunhos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Rascunhos', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
   await page.getByRole('navigation').getByRole('link', { name: 'Visão geral', exact: true }).click();
   await expect(page.locator('.MuiDrawer-paper')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Faturamento do mês' })).not.toContainText('—');
   await expect(page.getByRole('status', { name: 'Carregando' })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true });
-  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sair da conta' }).last().click();
   await expect(page.getByRole('button', { name: 'Entrar no sistema' })).toBeVisible();
 });
@@ -717,3 +717,115 @@ test('preserva preenchimento parcial por prestador e descarta somente por cancel
   await selectIssuer('Persistência prestador B');
   await expect(page.getByLabel('Nome / razão social do tomador')).toHaveValue('Preenchimento B');
 });
+
+
+test('login por e-mail e menu superior com perfil e logout em desktop e celular', async ({ page }) => {
+  await page.goto('/');
+  await login(page);
+  const account = page.getByRole('button', { name: 'Abrir menu da conta' });
+  await account.click();
+  await page.getByRole('menuitem', { name: 'Meu perfil' }).click();
+  const profile = page.getByRole('dialog', { name: 'Meu perfil' });
+  await expect(profile).toContainText('contador@example.test');
+  await expect(profile).toContainText('Gestor do escritório');
+  await profile.getByRole('button', { name: 'Fechar perfil' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await account.click();
+  await expect(page.getByRole('menuitem', { name: 'Meu perfil' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Sair', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'E-mail', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Entrar no sistema' })).toBeVisible();
+});
+
+for (const outcome of ['AUTHORIZED', 'UNKNOWN']) {
+  test(`área simplificada do cliente: modelos protegidos e resultado ${outcome}`, async ({ page }) => {
+    const errors = []; page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/'); await login(page);
+    await expect(page.getByRole('heading', { name: 'Visão geral', exact: true })).toBeVisible();
+    const fixture = await page.evaluate(async () => {
+      const session = await (await fetch('/api/auth/session', { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' })).json();
+      async function call(path, body, method = 'POST') {
+        const response = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken, 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body) });
+        if (!response.ok) throw new Error('Falha no cadastro de teste: ' + response.status);
+        return response.json();
+      }
+      let cnpj = '99' + Date.now().toString().slice(-10);
+      for (const weights of [[5,4,3,2,9,8,7,6,5,4,3,2], [6,5,4,3,2,9,8,7,6,5,4,3,2]]) { const rest = [...cnpj].reduce((sum, digit, i) => sum + Number(digit) * weights[i], 0) % 11; cnpj += rest < 2 ? '0' : String(11 - rest); }
+      const issuer = await call('/issuers', { cnpj, name: 'Empresa área simplificada ' + Date.now(), municipality: '3550308' });
+      await call(`/issuers/${issuer.id}/defaults`, { effectiveFrom: '2026-01-01', lc116: '01.01', nationalService: '010101', cnae: '6201501', description: 'Consultoria protegida pelo contador', issRate: 5, irrfRate: 0, pisRate: 0, cofinsRate: 0, csllRate: 0, inssRate: 0, issWithheld: false });
+      await call(`/nfse/issuers/${issuer.id}/profile`, { simplesOption: '3', simplesAssessment: '1', specialRegime: '0', municipalRegistration: '', series: '1', lastDpsNumber: 0 }, 'PUT');
+      return { issuer, email: `cliente-${Date.now()}@example.test` };
+    });
+    await page.route(`**/api/issuers/${fixture.issuer.id}/client-access/link`, route => route.fulfill({ json: { url: `https://emissor.example.test/cliente/${fixture.issuer.id}`, requiresLogin: true } }));
+    await page.goto('/acesso-cliente');
+    await page.getByRole('combobox', { name: 'Empresa', exact: true }).click();
+    await page.getByRole('option', { name: fixture.issuer.name, exact: true }).click();
+    await expect(page.getByLabel('Link do cliente', { exact: true })).toHaveValue(`https://emissor.example.test/cliente/${fixture.issuer.id}`);
+    await expect(page.getByRole('checkbox', { name: 'Autorizar esta empresa a emitir pela área do cliente' })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Autorizar esta empresa a emitir pela área do cliente' }).check();
+    await page.getByRole('checkbox', { name: 'Disponibilizar modelo: Padrão' }).check();
+    await page.getByLabel('Código municipal — Padrão').fill('001');
+    await page.getByRole('combobox', { name: 'Como informar os tributos aproximados' }).click();
+    await page.getByRole('option', { name: 'Percentual do Simples Nacional', exact: true }).click();
+    await page.getByLabel('Percentual total do Simples (%)').fill('5');
+    await page.getByRole('button', { name: 'Salvar acesso e modelos' }).click();
+    await expect(page.getByText(/Modelos e autorização salvos/)).toBeVisible();
+    await page.getByLabel('Nome do cliente').fill('Cliente demonstrativo');
+    await page.getByLabel('E-mail de acesso do cliente').fill(fixture.email);
+    await page.getByLabel('Senha inicial do cliente').fill('client-browser-test-password');
+    await page.getByRole('button', { name: 'Cadastrar acesso do cliente' }).click();
+    await expect(page.getByText(/Acesso cadastrado/)).toBeVisible();
+    await page.getByRole('button', { name: 'Abrir menu da conta' }).click();
+    await page.getByRole('menuitem', { name: 'Sair', exact: true }).click();
+    await page.goto(`/cliente/${fixture.issuer.id}`);
+    await page.getByRole('textbox', { name: 'E-mail', exact: true }).fill(fixture.email);
+    await page.getByLabel(/^Senha/).fill('client-browser-test-password');
+    await page.getByRole('button', { name: 'Entrar no sistema' }).click();
+    await expect(page.getByRole('heading', { name: 'Emitir nota de serviço' })).toBeVisible();
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Padrões fiscais', exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Alíquota ISS (%)')).toHaveCount(0);
+    await page.goto(`/cliente/${crypto.randomUUID()}`);
+    await expect(page.getByRole('alert')).toContainText('Este link pertence a outra empresa');
+    await expect(page.getByRole('heading', { name: 'Emitir nota de serviço' })).toHaveCount(0);
+    await page.goto(`/cliente/${fixture.issuer.id}`);
+    await expect(page.getByRole('heading', { name: 'Emitir nota de serviço' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cadastrar tomador', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Cadastrar tomador' });
+    await editor.getByLabel('CPF/CNPJ do tomador').fill('52998224725');
+    await editor.getByLabel('Nome / razão social do tomador').fill('Tomador fictício do cliente');
+    await editor.getByRole('button', { name: 'Salvar tomador' }).click();
+    await expect(editor).not.toBeVisible();
+    await page.getByRole('combobox', { name: 'Modelo de serviço' }).click();
+    await page.getByRole('option', { name: 'Padrão', exact: true }).click();
+    await page.getByLabel('Valor do serviço (R$)').fill('123.45');
+    await page.getByLabel('Complemento da descrição (opcional)').fill('Contrato comercial fictício');
+    await page.reload();
+    await expect(page.getByLabel('Valor do serviço (R$)')).toHaveValue('123.45');
+    const draftReply = page.waitForResponse(r => r.url().endsWith('/api/client/drafts') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Revisar nota', exact: true }).click();
+    const preview = await (await draftReply).json();
+    expect(preview.snapshot.defaults.values.issRate).toBe(5);
+    expect(preview.snapshot.commercial.municipalServiceCode).toBe('001');
+    expect(preview.snapshot.description).toContain('Consultoria protegida pelo contador');
+    const noteId = crypto.randomUUID();
+    let prepareCalls = 0, transmitCalls = 0, queryCalls = 0;
+    let note = { id: noteId, issuerId: fixture.issuer.id, draftId: preview.id, environment: 'HOMOLOGACAO', amount: 123.45, competence: preview.competence, series: '1', dpsNumber: 1, status: 'PREPARED', retryAllowed: false };
+    await page.route(`**/api/client/drafts/${preview.id}/prepare`, route => { prepareCalls++; return route.fulfill({ json: note }); });
+    await page.route(`**/api/nfse/notes/${noteId}/transmit`, route => { transmitCalls++; note = { ...note, status: outcome, lastMessage: outcome === 'UNKNOWN' ? 'Resultado ainda não confirmado' : 'Autorizada no teste', ...(outcome === 'AUTHORIZED' ? { officialNumber: '123', consultationUrl: 'https://www.nfse.gov.br/ConsultaPublica' } : {}) }; return route.fulfill({ json: note }); });
+    await page.route(`**/api/nfse/notes/${noteId}`, route => route.fulfill({ json: note }));
+    await page.route(`**/api/nfse/notes/${noteId}/query`, route => { queryCalls++; note = { ...note, status: 'AUTHORIZED', officialNumber: '123', consultationUrl: 'https://www.nfse.gov.br/ConsultaPublica' }; return route.fulfill({ json: note }); });
+    const confirm = page.getByRole('dialog', { name: 'Confirmar emissão' });
+    await expect(confirm).toContainText('123,45');
+    await confirm.getByRole('button', { name: 'Emitir nota', exact: true }).click();
+    await expect(page.getByRole('heading', { name: outcome === 'AUTHORIZED' ? 'Nota autorizada' : 'Acompanhar emissão', exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: outcome === 'AUTHORIZED' ? 'Nota autorizada' : 'Acompanhar emissão', exact: true })).toBeVisible();
+    expect(prepareCalls).toBe(1); expect(transmitCalls).toBe(1);
+    if (outcome === 'UNKNOWN') { await page.getByRole('button', { name: 'Consultar resultado' }).click(); await expect(page.getByRole('heading', { name: 'Nota autorizada', exact: true })).toBeVisible(); expect(queryCalls).toBe(1); }
+    await expect(page.getByRole('button', { name: 'Baixar XML' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Abrir DANFSe oficial' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Compartilhar nota' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

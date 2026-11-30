@@ -30,7 +30,7 @@ export default defineConfig({
       command: 'java -jar ../target/emissor-fiscal-0.1.0.jar --server.port=18081 --spring.datasource.url=jdbc:h2:mem:frontend_e2e',
       url: 'http://127.0.0.1:18081/api/me',
       env: {
-        APP_ADMIN_PASSWORD: 'frontend-test-password', APP_TENANT_ID: '00000000-0000-0000-0000-000000000099', APP_COOKIE_SECURE: 'false',
+        APP_ADMIN_EMAIL: 'contador@example.test', APP_ADMIN_PASSWORD: 'frontend-test-password', APP_TENANT_ID: '00000000-0000-0000-0000-000000000099', APP_COOKIE_SECURE: 'false',
         NFSE_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', NFSE_ICP_TRUSTSTORE: fiscalTrust,
         NFSE_ICP_TRUSTSTORE_PASSWORD: 'test-only-password', NFSE_CHECK_REVOCATION: 'false', NFSE_ENVIRONMENT: 'HOMOLOGACAO', NFSE_PRODUCTION_ENABLED: 'false',
       },

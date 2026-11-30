@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-Abra **http://127.0.0.1:5173**. Usuário `contador`; senha definida em `APP_ADMIN_PASSWORD` no backend (no `.env` da raiz ao usar Docker). O usuário `cliente` também é compatível quando configurado no backend: ele consulta sua empresa e seus padrões e prepara rascunhos, mas não cadastra empresas nem publica configurações.
+Abra **http://127.0.0.1:5173** e entre com o e-mail e senha cadastrados na tabela `app_user` do backend. O menu do avatar no canto superior direito permite abrir **Meu perfil** ou **Sair**. Usuários com perfil `CLIENTE` acessam somente a empresa vinculada.
 
 Se necessário, copie `.env.example` para `.env` e altere `BACKEND_URL`. Essa variável configura o proxy do Vite no servidor; nunca coloque senhas ou certificados em variáveis `VITE_*`.
 
@@ -34,6 +34,7 @@ Se necessário, copie `.env.example` para `.env` e altere `BACKEND_URL`. Essa va
 - Padrões fiscais: consulta por emitente/competência e criação de novas versões com LC 116, tributação nacional, CNAE, descrição, percentuais e ISS retido. Cliente tem acesso de consulta.
 - Nova nota: formulário em três etapas (documento/destinatário, serviços, pagamento/emissão), com quantidades, unitários, descontos, retenções e resumo. Rascunho persistente e transmissão após confirmação do CNPJ. Veja [campos e regras](../docs/FORMULARIO-EMISSAO.md).
 - Rascunhos: consulta paginada, empresa ativa, filtro por competência e detalhes do snapshot histórico.
+- Acesso do cliente: o gestor seleciona modelos, configura dados fiscais protegidos, libera emissão por empresa e cadastra contas de clientes. Clientes entram diretamente no formulário simplificado; campos fiscais são aplicados pelo backend. Veja [área simplificada](../docs/AREA-CLIENTE.md).
 - A1 e procurações: importação protegida do A1 do representante, vínculo por cliente, poderes e enquadramento/numeração.
 - Notas fiscais: preparação de DPS, revisão, confirmação de transmissão, consulta/reconciliação, XML e pedido de cancelamento com histórico oficial.
 
