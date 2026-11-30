@@ -8,6 +8,49 @@ O produto completo é um SaaS multiempresa e multiescritório. Este repositório
 
 NFS-e Nacional e NF-e modelo 55 precisam de domínios, validadores, documentos auxiliares e conectores próprios. Adesão ao ambiente nacional, disponibilidade do emissor e parametrização municipal devem ser verificadas por emitente. Não assumir que todos os municípios ou operações estejam cobertos por um único endpoint.
 
+### Área do cliente implementada
+
+A área simplificada usa login por e-mail persistido, modelos fiscais protegidos no servidor e autorização de emissão por empresa, desabilitada por padrão. O gestor configura modelos e cadastra os acessos na tela **Acesso do cliente**; o cliente informa somente tomador, competência, modelo, valor e complemento. Preparação/transmissão são limitadas aos rascunhos desse fluxo e à versão vigente da autorização. Fila, Magic Link e mensagens automáticas continuam como escopo futuro. Consulte [Área simplificada do cliente](AREA-CLIENTE.md) para contratos, limites e operação.
+
+### Organização implementada do backend (MVC)
+
+O backend executável está organizado em camadas dentro de `br.com.fiscal`. Em uma API REST com React separado, a apresentação é responsabilidade do frontend; o Java retorna DTOs JSON, sem renderizar páginas com templates.
+
+```text
+React → controller → service → repository → PostgreSQL
+                        ↓
+                 domain / integration
+```
+
+- `controller`: `AuthController`, `FiscalController`, `ClientEmissionController`, `NfseController`, `OfficeController` e `HealthController`. Fazem o binding HTTP e delegam os casos de uso. `FiscalExceptionHandler` e `ApiExceptionHandler` padronizam os erros sem expor detalhes SQL.
+- `service`: `IssuerService`, `RecipientService`, `FiscalDefaultsService` e `DraftService` separam os casos de uso por responsabilidade. `ClientEmissionService` coordena a emissão simplificada com modelos protegidos. `NfseService` coordena assinatura, transmissão, conciliação e cancelamento. `OfficeService`, `CertificateService`, `IssuerImportService`, `AuthService`, `UserService` e `LoginSessionService` têm responsabilidades próprias.
+- `repository`: consultas parametrizadas, mapeamento de linhas e operações de persistência específicas, com injeção da interface `JdbcOperations`. Filtros SQL e paginação permanecem nesta camada. Exportação em lote usa leitura incremental, entregando registros tipados ao serviço que monta o ZIP.
+- `dto.request`: records públicos, um por arquivo, para entrada HTTP. Incluem validação Jakarta e DTOs aninhados de tomador/endereço, serviços, retenções e totais aproximados. Não referenciam modelos internos nem Spring.
+- `dto.response`: records públicos de saída, incluindo rascunhos, notas, configurações, certificados, sessão e erros. Usuários autenticados e material privado do certificado não são serializados como resposta.
+- `dto.mapper`: conversões explícitas entre os records HTTP e os modelos internos. A conversão mantém nulos opcionais, valores monetários, versões e estrutura dos snapshots, sem executar regras fiscais ou converter objetos por JSON.
+- `model`: records internos para usuários autenticados, certificados, importações e snapshots. Não dependem de DTOs, controllers ou services.
+- `domain`: cálculos e validações reutilizáveis (`InvoiceForm`, `MunicipalRegistration`, `AccessPolicy`). As regras de acesso ao gestor são compartilhadas sem chamar outro controller.
+- `integration`: integração externa isolada, com `NationalGateway` como contrato substituível. Os testes substituem o gateway para verificar os fluxos fiscais sem transmitir notas reais.
+- `config`, `security` e `infrastructure`: configuração, filtro de sessão e serialização JSON.
+
+A separação aplica responsabilidade única e injeção de dependências por construtor. Não existe um repository genérico que aceite SQL vindo de controllers ou services. A substituição da comunicação fiscal passa pela interface `NationalGateway`; a persistência usa a abstração JDBC do Spring. O projeto continua um monólito, sem introduzir serviços distribuídos ou uma interface sem necessidade para cada classe.
+
+Transações ficam nos services. A reserva da numeração, o bloqueio de emitentes e tomadores, as versões dos padrões fiscais, a idempotência e as transições condicionais das notas continuam atômicos. Uma resposta de transporte incerta não é convertida em autorização nem gera reenvio automático. Configurações fiscais são resolvidas por emitente, modelo e competência e copiadas para o snapshot do rascunho; editar um padrão não altera documentos anteriores.
+
+Controllers validam DTOs de requisição, convertem para modelos ao chamar os services e convertem os resultados para DTOs de resposta. Services e repositories não dependem de `dto`. Downloads XML/ZIP continuam binários; o catálogo de municípios continua um recurso JSON e o histórico de auditoria mantém seus metadados dinâmicos para compatibilidade. As mensagens de erro usam `ErrorResponse`, preservando `error` e os `fields` opcionais.
+
+Os caminhos e formatos da API foram preservados. A mudança não altera tabelas, não cadastra novos usuários nem transmite documentos. `Application` continua na raiz para descoberta dos componentes; `DatabaseTransfer` é um utilitário administrativo separado do fluxo HTTP. As migrações Flyway continuam em seus diretórios existentes.
+
+Os services ainda usam `ResponseStatusException` para preservar os códigos e mensagens dos contratos existentes. Portanto esta organização é MVC em camadas, sem alegar um domínio completamente independente do Spring. OAuth2/OIDC é uma evolução separada e ainda não foi aplicada.
+
+Os novos testes unitários JUnit 5/Mockito ficam em `src/test/java/br/com/fiscal/unit/`, separados entre services e controller. Os perfis Maven `unit` e `integration` selecionam as categorias por tags, sem mudar o ambiente fiscal. Consulte [Testes do backend](TESTES.md) para cobertura e limites dos mocks.
+
+`ArchitectureTest` protege as fronteiras entre pacotes, incluindo a independência dos DTOs. `DtoContractTest` verifica conversões, preservação do JSON do snapshot, validação de campos aninhados e ocultação de credenciais nos logs. Os testes de integração cobrem acesso entre escritórios, modelos e snapshots, idempotência, certificados, procurações, rejeições, conciliação, cancelamento, importação e exportação. Execute `mvn clean verify` e os testes Playwright descritos no README antes de publicar mudanças.
+
+### Auditoria implementada
+
+O filtro `RequestAuditFilter` gera a correlação e registra metadados HTTP com `SecurityAuditService`/`SecurityAuditRepository`, em transação própria. Eventos fiscais permanecem no serviço NFS-e, com metadados ampliados, registro obrigatório antes da chamada externa e logs após commit quando transacionais. `AuditModels`, DTOs de resposta e o mapper preservam a separação entre API e persistência. O relatório de uma nota valida o tenant e a empresa e não expõe payloads fiscais brutos. Consulte [Logs e auditoria](AUDITORIA.md) para semântica, falhas, migração V9 e campos disponíveis.
+
 ## 2. Arquitetura proposta
 
 ### Cobertura nacional definida para o produto
@@ -48,14 +91,15 @@ O contexto do tenant vem da identidade autenticada e de vínculos validados no s
 |---|---|---|
 | Marca e usuários do escritório | Administrar conforme permissão | Não |
 | Cadastro de empresas e vínculos | Empresas do escritório | Consultar empresa vinculada |
-| Padrões fiscais | Criar/publicar novas versões | Consultar; alterações somente por permissão explícita |
-| Emissão e cancelamento | Empresas autorizadas e com poderes fiscais | Empresa vinculada e com permissão |
+| Padrões fiscais | Criar/publicar novas versões | Consultar; sem sobrescrever regras no servidor |
+| Emissão | Empresas autorizadas e com poderes fiscais | Empresa vinculada, modelos protegidos e autorização explícita |
+| Cancelamento | Empresas autorizadas e com poderes fiscais | Não nesta entrega |
 | XML contábil | Empresas autorizadas | Própria empresa, se habilitado |
 | Certificados e procurações | Administrar vínculo e estado | Próprios vínculos autorizados |
 
 Desdobrar perfis em permissões: `issuer.manage`, `fiscal.publish`, `invoice.issue`, `invoice.cancel`, `xml.export`, `credential.manage`, `brand.manage`. Suporte operacional não recebe acesso fiscal implícito. A autorização dentro do SaaS não substitui poderes de representação reconhecidos pelo órgão fiscal.
 
-Login por senha: hash adaptativo, recuperação com token de uso único, revogação de sessões, limites de tentativas e MFA para administração. Produção: OIDC, cookies HttpOnly/Secure/SameSite, proteção CSRF e TLS. A interface local usa sessão com prazo absoluto de 8 horas, cookie HttpOnly/SameSite=Strict e proteção CSRF vinculada à sessão, com revogação no logout. HTTP Basic permanece disponível para clientes locais da API. A aplicação é vinculada a loopback e exige senha definida no ambiente; é uma solução de desenvolvimento, sem recuperação ou cadastro de usuários. As sessões ficam na memória do processo e são encerradas ao reiniciar o backend; a implantação distribuída deverá usar um repositório compartilhado e durável.
+Login por senha: hash adaptativo, recuperação com token de uso único, revogação de sessões, limites de tentativas e MFA para administração. Produção: OIDC, cookies HttpOnly/Secure/SameSite, proteção CSRF e TLS. A interface local usa sessão com prazo absoluto de 8 horas, cookie HttpOnly/SameSite=Strict e proteção CSRF vinculada à sessão, com revogação no logout. HTTP Basic permanece disponível para clientes locais da API. A aplicação é vinculada a loopback e autentica e-mails cadastrados em `app_user`, com senha em hash BCrypt. O gestor cadastra acessos de clientes por empresa. Recuperação de senha e gestão avançada de contas permanecem pendentes. As sessões ficam na memória do processo e são encerradas ao reiniciar o backend; a implantação distribuída deverá usar um repositório compartilhado e durável.
 
 Login por certificado: desafio aleatório, expiração curta, assinatura do desafio, validação da cadeia ICP-Brasil, revogação, titularidade e vínculo com usuário/empresa. Não aceitar um certificado enviado como mera identificação. Separar autenticação, assinatura XML e autenticação mTLS do serviço fiscal.
 

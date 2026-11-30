@@ -10,14 +10,14 @@ Pré-requisito: Docker Desktop iniciado, com Docker Compose. Na raiz do projeto:
 cp .env.example .env
 ```
 
-Edite `.env`: defina `DB_PASSWORD` (senha do PostgreSQL) e `APP_ADMIN_PASSWORD` (senha do usuário `contador`, com 12 caracteres ou mais). Não são a mesma credencial. O arquivo `.env` fica fora do Git e do contexto das imagens Docker.
+Edite `.env`: defina `DB_PASSWORD` (senha do PostgreSQL). Em uma instalação nova, a criação do primeiro gestor pode usar `APP_ADMIN_EMAIL`, `APP_ADMIN_NAME` e `APP_ADMIN_PASSWORD` (mínimo 8 caracteres e máximo 72 bytes), somente quando `app_user` estiver vazia. As senhas de acesso são persistidas como hash BCrypt e não são redefinidas no reinício. O arquivo `.env` fica fora do Git e do contexto das imagens Docker.
 
 ```sh
 docker compose up --build -d
 docker compose ps
 ```
 
-Abra **http://127.0.0.1:3000** e entre com `contador` e `APP_ADMIN_PASSWORD`.
+Abra **http://127.0.0.1:3000** e entre com o e-mail e a senha cadastrados no banco.
 
 | Serviço | Endereço local padrão |
 |---|---|
@@ -54,7 +54,8 @@ Também é possível configurar no terminal ou na configuração de execução d
 DB_URL=jdbc:postgresql://127.0.0.1:5432/fiscal
 DB_USER=fiscal
 DB_PASSWORD=a-mesma-senha-definida-no-env
-APP_ADMIN_PASSWORD=sua-senha-de-acesso-com-12-caracteres
+APP_ADMIN_EMAIL=gestor@example.com
+APP_ADMIN_PASSWORD=defina-uma-senha-forte
 ```
 
 Sem `DB_URL`, a conexão local usa `DB_PORT` e `DB_NAME` do `.env`. Se definir `DB_URL` explicitamente, ajuste a porta nela. O backend em Docker usa o endereço interno `postgres:5432`, e não `127.0.0.1`.

@@ -1,0 +1,89 @@
+# Arquivo independente: não combine com compose.yaml, que publica portas locais.
+name: emissor-fiscal-cloud
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-fiscal}
+      POSTGRES_USER: ${DB_USER:-fiscal}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD com uma senha própria}
+      TZ: America/Sao_Paulo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-fiscal}
+      DB_USER: ${DB_USER:-fiscal}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      PORT: 8080
+      APP_PUBLIC_URL: https://${SITE_DOMAIN:?Defina SITE_DOMAIN com seu domínio}
+      APP_COOKIE_SECURE: 'true'
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      APP_ADMIN_NAME: ${APP_ADMIN_NAME:-Gestor}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      APP_TENANT_ID: ${APP_TENANT_ID:-00000000-0000-0000-0000-000000000001}
+      NFSE_MASTER_KEY: ${NFSE_MASTER_KEY:?Informe a chave mestra; preserve a anterior ao migrar os A1}
+      NFSE_ICP_TRUSTSTORE: /run/fiscal-secrets/icp-truststore.p12
+      NFSE_ICP_TRUSTSTORE_PASSWORD: ${NFSE_ICP_TRUSTSTORE_PASSWORD:?Defina a senha do truststore}
+      NFSE_ENVIRONMENT: ${NFSE_ENVIRONMENT:-HOMOLOGACAO}
+      NFSE_PRODUCTION_ENABLED: ${NFSE_PRODUCTION_ENABLED:-false}
+      NFSE_CHECK_REVOCATION: 'true'
+      NFSE_SIGNATURE_ALGORITHM: SHA256
+      JAVA_TOOL_OPTIONS: -Dcom.sun.security.enableCRLDP=true
+    volumes:
+      - ./secrets:/run/fiscal-secrets:ro
+    networks: [database, web]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Defina SITE_DOMAIN sem https ou caminho}
+      TLS_EMAIL: ${TLS_EMAIL:?Defina o e-mail para o certificado HTTPS}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+    depends_on: [frontend]
+    restart: unless-stopped
+networks:
+  database:
+    internal: true
+  web:
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
