@@ -44,7 +44,11 @@ public class AuthService {
                         a.tenant(),
                         a.issuer(),
                         a.role(),
-                        "NFSE_NATIONAL"),
+                        "NFSE_NATIONAL",
+                        a.securityRole(),
+                        a.permissions(),
+                        a.companies(),
+                        a.allCompanies()),
                 session.expiresAt(),
                 session.csrfToken());
     }

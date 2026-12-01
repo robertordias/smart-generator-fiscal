@@ -31,6 +31,11 @@ public class UserRepository {
                 email,
                 name,
                 passwordHash);
+        db.update(
+                "INSERT INTO office_membership(user_id,tenant_id,role,all_companies)"
+                        + " VALUES(?,?,'ADMIN',TRUE)",
+                id,
+                tenant);
     }
 
     public Optional<AuthModels.Account> activeByEmail(String email) {
@@ -66,15 +71,23 @@ public class UserRepository {
 
     public int insertUser(
             UUID userId, UUID tenant, UUID id, String email, String name, String passwordHash) {
-        return db.update(
-                "INSERT INTO"
-                    + " app_user(id,tenant_id,issuer_id,email,display_name,password_hash,role,active)"
-                    + " VALUES(?,?,?,?,?,?,'CLIENTE',TRUE)",
+        int count =
+                db.update(
+                        "INSERT INTO"
+                            + " app_user(id,tenant_id,issuer_id,email,display_name,password_hash,role,active)"
+                            + " VALUES(?,?,?,?,?,?,'CLIENTE',TRUE)",
+                        userId,
+                        tenant,
+                        id,
+                        email,
+                        name,
+                        passwordHash);
+        db.update(
+                "INSERT INTO company_membership(user_id,tenant_id,issuer_id,role,permissions_json)"
+                        + " VALUES(?,?,?,'OPERATOR','[\"audit:read\"]')",
                 userId,
                 tenant,
-                id,
-                email,
-                name,
-                passwordHash);
+                id);
+        return count;
     }
 }

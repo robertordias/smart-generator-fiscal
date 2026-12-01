@@ -96,7 +96,7 @@ class NfseAuditFailureTest {
                         eq("SENDING"),
                         isNull(),
                         anyString(),
-                        anyString(),
+                        isNull(),
                         isNull()))
                 .thenThrow(new IllegalStateException("audit unavailable"));
         assertThrows(
@@ -163,7 +163,7 @@ class NfseAuditFailureTest {
                         eq("CANCELLING"),
                         isNull(),
                         anyString(),
-                        anyString(),
+                        isNull(),
                         isNull()))
                 .thenThrow(new IllegalStateException("audit unavailable"));
         assertThrows(

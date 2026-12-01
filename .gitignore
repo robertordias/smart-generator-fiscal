@@ -25,3 +25,5 @@ secrets/*
 !secrets/.gitkeep
 backups/
 *.dump
+
+!.env.security.example

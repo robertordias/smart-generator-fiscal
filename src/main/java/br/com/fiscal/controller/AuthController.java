@@ -24,6 +24,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name = "APP_AUTH_MODE",
+        havingValue = "legacy",
+        matchIfMissing = true)
 @RequestMapping("/api/auth")
 public class AuthController {
 

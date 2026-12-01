@@ -83,6 +83,8 @@ public class NfseService {
         return settings.clock().instant().atZone(ZoneId.of("America/Sao_Paulo")).toLocalDate();
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Profile profile(AuthModels.Account a, UUID issuerId) {
         var issuer = issuerService.issuer(a, issuerId, false);
         var values = repository.profiles(a.tenant(), issuerId);
@@ -100,6 +102,8 @@ public class NfseService {
                 numbers.isEmpty() ? 0 : numbers.getFirst());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     public Profile saveProfile(AuthModels.Account a, UUID issuerId, Profile profile) {
         AccessPolicy.requireManager(a);
         var issuer = issuerService.issuer(a, issuerId, false);
@@ -146,6 +150,8 @@ public class NfseService {
                 });
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
     public Proxy proxy(AuthModels.Account a, UUID issuerId) {
         issuerService.issuer(a, issuerId, false);
         return repository.proxies(a.tenant(), issuerId).stream()
@@ -154,6 +160,8 @@ public class NfseService {
                         () -> bad("Cadastre a procuração do cliente e vincule o A1 do contador"));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
     public Proxy saveProxy(AuthModels.Account a, UUID issuerId, ProxyInput input) {
         AccessPolicy.requireManager(a);
         issuerService.issuer(a, issuerId, false);
@@ -247,11 +255,15 @@ public class NfseService {
                             + " revisão");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     public Note prepareClient(AuthModels.Account a, UUID draftId) {
         requireClientDraft(a, draftId, true);
         return prepareAuthorized(a, new Prepare(draftId, null, "", "", "", null, null, null, null));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     public Note prepare(AuthModels.Account a, Prepare input) {
         AccessPolicy.requireManager(a);
         return prepareAuthorized(a, input);
@@ -259,6 +271,17 @@ public class NfseService {
 
     private Note prepareAuthorized(AuthModels.Account a, Prepare input) {
         var draft = draftService.getDraft(a, input.draftId());
+        if (!a.hasPermission("company:manage")) {
+            if (java.util.stream.Stream.of(
+                            input.advancedDpsXml(),
+                            input.federalTaxesXml(),
+                            input.totalTaxesXml(),
+                            input.ibsCbsXml())
+                    .anyMatch(v -> v != null && !v.isBlank()))
+                throw bad("XML fiscal avançado exige permissão de configuração");
+            if (draft.snapshot().commercial() == null)
+                throw bad("Revise o formulário comercial antes de preparar a nota");
+        }
         var proxy = permitted(a, draft.issuerId(), "ISSUE");
         String env = settings.environment();
         settings.enabled(env);
@@ -361,16 +384,22 @@ public class NfseService {
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Note get(AuthModels.Account a, UUID id) {
         return repository
                 .find(a.tenant(), a.issuer(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public NotePage list(AuthModels.Account a, UUID issuerId, int page, int size) {
         return list(a, issuerId, page, size, "", "", null, null, "");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public NotePage list(
             AuthModels.Account a,
             UUID issuerId,
@@ -404,6 +433,8 @@ public class NfseService {
                 a.tenant(), issuerId, page, size, state, environment, from, to, search);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:download')")
     public Sharing sharing(AuthModels.Account a, UUID id) {
         var note = get(a, id);
         var data = row(a, note);
@@ -431,6 +462,8 @@ public class NfseService {
         return repository.documentData(a.tenant(), note.id());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:download')")
     public String artifact(AuthModels.Account a, UUID id, String kind) {
         var note = get(a, id);
         var row = row(a, note);
@@ -446,11 +479,15 @@ public class NfseService {
         return value;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'audit:read')")
     public List<Map<String, Object>> history(AuthModels.Account a, UUID id) {
         get(a, id);
         return repository.auditHistory(a.tenant(), id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#account, 'audit:read')")
     @org.springframework.transaction.annotation.Transactional(
             readOnly = true,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
@@ -481,14 +518,14 @@ public class NfseService {
                         a.tenant(),
                         id,
                         a.username(),
-                        a.role(),
+                        a.securityRole(),
                         requestId,
                         operation,
                         outcome,
                         clip(code, 60),
                         clip(message, 2000),
-                        request,
-                        response == null ? null : encode(response))
+                        null,
+                        null)
                 != 1)
             throw new IllegalStateException("Não foi possível gravar a auditoria do documento");
         Runnable committed = () -> AuditLog.fiscal(requestId, a, id, operation, outcome);
@@ -541,6 +578,8 @@ public class NfseService {
                 .asText("A API não confirmou a autorização. Consulte novamente antes de reenviar");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:issue')")
     public Note transmit(AuthModels.Account a, UUID id, Confirm input) {
         var note = get(a, id);
         confirm(a, note, input.confirmIssuerTaxId());
@@ -679,6 +718,8 @@ public class NfseService {
                 clip(code, 60), clip(message, 2000), a.tenant(), note.id(), note.status());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Note reconcile(AuthModels.Account a, UUID id) {
         var note = get(a, id);
         settings.enabled(note.environment());
@@ -761,6 +802,8 @@ public class NfseService {
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:cancel')")
     public Note cancel(AuthModels.Account a, UUID id, Cancel input) {
         var note = get(a, id);
         confirm(a, note, input.confirmIssuerTaxId());
@@ -867,6 +910,8 @@ public class NfseService {
         return get(a, note.id());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:cancel')")
     public Note retryCancel(AuthModels.Account a, UUID id, Confirm input) {
         var note = get(a, id);
         confirm(a, note, input.confirmIssuerTaxId());

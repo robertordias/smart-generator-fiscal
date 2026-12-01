@@ -518,7 +518,11 @@ public final class DtoMapper {
                 value.tenantId(),
                 value.issuerId(),
                 value.role(),
-                value.mode());
+                value.mode(),
+                value.securityRole(),
+                value.permissions(),
+                value.companyIds(),
+                value.allCompanies());
     }
 
     public static SessionResponse toResponse(br.com.fiscal.model.AuthModels.SessionResponse value) {

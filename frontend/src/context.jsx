@@ -5,6 +5,8 @@ const AuthContext = createContext(null);
 const sessionApi = createApi();
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
+  const [authConfig,setAuthConfig]=useState({mode:'legacy'});
+  const can=useCallback(permission=>session?.user?.permissions?.includes(permission)??session?.user?.role==='GESTOR',[session]);
   const [initializing, setInitializing] = useState(true);
   const [restoreError, setRestoreError] = useState(null);
   const [expired, setExpired] = useState(false);
@@ -33,6 +35,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    sessionApi('/auth/config',{signal:controller.signal}).then(setAuthConfig).catch(()=>{});
     restore(controller.signal);
     return () => controller.abort();
   }, [restore]);
@@ -71,14 +74,21 @@ export function AuthProvider({ children }) {
     if (!api || loggingOut) return;
     setLoggingOut(true);
     try {
-      await api('/auth/logout', { method: 'POST' });
+      const result=await api('/auth/logout', { method: 'POST' });
+      try { for(const key of Object.keys(localStorage))if(key.startsWith('sa-trindade:')||key.startsWith('nfse-')||key.startsWith('fiscal:client-issue:'))localStorage.removeItem(key); } catch { /* Session is already revoked even if browser storage is unavailable. */ }
       operation.current++; setSession(null); setExpired(false);
       channel.current?.postMessage('changed');
+      if(result.logoutUrl)window.location.assign(result.logoutUrl);
     } catch (error) {
       if (error.status !== 401) throw error;
     } finally { setLoggingOut(false); }
   }
-  return <AuthContext.Provider value={{ user: session?.user, api, login, logout, initializing, restoreError, restore: () => restore(), expired, loggingOut }}>{children}</AuthContext.Provider>;
+  async function selectCompany(issuerId) {
+    if(session?.user?.mode!=='OIDC_BFF')return;
+    const result=await api('/auth/company',{method:'POST',body:{issuerId:issuerId||null}});
+    setSession(result);
+  }
+  return <AuthContext.Provider value={{ user: session?.user, api, login, logout, authConfig,can,selectCompany, initializing, restoreError, restore: () => restore(), expired, loggingOut }}>{children}</AuthContext.Provider>;
 }
 export const useAuth = () => useContext(AuthContext);
 export const WorkspaceContext = createContext(null);

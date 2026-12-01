@@ -28,6 +28,8 @@ public class IssuerService {
         this.cnpjRegistry = cnpjRegistry;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     public IssuerImportModels.Result previewImport(
             AuthModels.Account a, byte[] bytes, String corrections) {
         AccessPolicy.requireManager(a);
@@ -37,6 +39,8 @@ public class IssuerService {
         return csvImport.preview(a, bytes, csvImport.readCorrections(corrections));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     public IssuerImportModels.Result importIssuers(
             AuthModels.Account a, byte[] bytes, String corrections) {
         AccessPolicy.requireManager(a);
@@ -46,11 +50,15 @@ public class IssuerService {
         return csvImport.save(a, bytes, csvImport.readCorrections(corrections));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public IssuerImportModels.Registration registration(AuthModels.Account a, UUID id) {
         issuer(a, id, false);
         return issuers.registration(a.tenant(), id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     public CnpjRegistry.Result lookupRecipient(AuthModels.Account a, UUID id, String cnpj) {
         issuer(a, id, false);
         return cnpjRegistry.lookup(cnpj);
@@ -65,7 +73,7 @@ public class IssuerService {
     }
 
     public Issuer issuer(AuthModels.Account account, UUID id, boolean lock) {
-        if (account.issuer() != null && !account.issuer().equals(id))
+        if (!account.mayAccess(id) || account.issuer() != null && !account.issuer().equals(id))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return issuers.find(account.tenant(), id, lock)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -87,6 +95,8 @@ public class IssuerService {
                 "NFSE_NATIONAL");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     public Issuer createIssuer(AuthModels.Account a, IssuerInput input) {
         AccessPolicy.requireManager(a);
         var issuer =
@@ -96,7 +106,9 @@ public class IssuerService {
         return issuer;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public List<Issuer> issuers(AuthModels.Account a) {
-        return issuers.list(a.tenant(), a.issuer());
+        return issuers.list(a.tenant(), null).stream().filter(i -> a.mayAccess(i.id())).toList();
     }
 }

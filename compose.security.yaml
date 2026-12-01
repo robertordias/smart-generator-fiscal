@@ -1,0 +1,100 @@
+# Ambiente local isolado: não utiliza o volume do compose.yaml existente.
+name: fiscal-security-local
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Defina DB_ADMIN_PASSWORD}
+      POSTGRES_DB: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Defina DB_MIGRATION_PASSWORD}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?Defina KC_DB_PASSWORD}
+    volumes:
+      - secure_postgres:/var/lib/postgresql/data
+      - ./deploy/postgres/10-security-roles.sh:/docker-entrypoint-initdb.d/10-security-roles.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U bootstrap -d postgres]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: [start-dev, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?Defina KC_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: local-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Defina KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://127.0.0.1:8180
+      KC_HEALTH_ENABLED: 'true'
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Defina OIDC_CLIENT_SECRET}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:3000}
+    ports: [127.0.0.1:8180:8080]
+    volumes: [./deploy/keycloak/realm-dev.json:/opt/keycloak/data/import/fiscal-realm.json:ro]
+    networks: [database, web]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, /bin/bash, -ec, "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+  backend:
+    image: fiscal-security-backend:${APP_IMAGE_TAG:-local}
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/fiscal
+      DB_USER: fiscal_app
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      DB_MIGRATION_USER: fiscal_migrator
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Defina DB_MIGRATION_PASSWORD}
+      APP_RLS_ENABLED: 'true'
+      APP_AUTH_MODE: oidc
+      APP_ENVIRONMENT: development
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:3000}
+      APP_COOKIE_SECURE: 'false'
+      OIDC_CLIENT_ID: fiscal-bff
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Defina OIDC_CLIENT_SECRET}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-http://127.0.0.1:8180/realms/fiscal}
+      OIDC_BACKCHANNEL_URL: http://keycloak:8080/realms/fiscal
+      OIDC_BOOTSTRAP_EMAIL: ${OIDC_BOOTSTRAP_EMAIL:-demo@example.test}
+      OIDC_BOOTSTRAP_SUBJECT: ${OIDC_BOOTSTRAP_SUBJECT:-00000000-0000-0000-0000-000000000201}
+      APP_ADMIN_EMAIL: demo@example.test
+      APP_ADMIN_PASSWORD: local-db-seed-only-not-a-login
+      APP_ADMIN_NAME: Demo local
+      NFSE_MASTER_KEY: ${NFSE_MASTER_KEY:?Gere uma chave aleatória Base64 de 32 bytes}
+      NFSE_ENVIRONMENT: HOMOLOGACAO
+      NFSE_PRODUCTION_ENABLED: 'false'
+      NFSE_ICP_TRUSTSTORE: /run/fiscal-secrets/icp-truststore.p12
+      NFSE_ICP_TRUSTSTORE_PASSWORD: ${NFSE_ICP_TRUSTSTORE_PASSWORD:-}
+      SERVER_ADDRESS: 0.0.0.0
+    volumes: [./secrets:/run/fiscal-secrets:ro]
+    networks: [database, web]
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/health']
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    ports: [127.0.0.1:3000:8080]
+    networks: [web]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+networks:
+  database: {internal: true}
+  web: {}
+volumes:
+  secure_postgres: {}

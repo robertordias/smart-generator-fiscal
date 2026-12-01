@@ -16,6 +16,13 @@ function read(key) {
     const record = JSON.parse(text), value = record.form;
     if (record.version !== 1 || !value || typeof value !== 'object') return null;
     const defaults = blankInvoice();
+    if (!record.updatedAt || Date.now() - Date.parse(record.updatedAt) > 24 * 60 * 60 * 1000) {
+      const pending = value.pendingEmission;
+      const safe = pending && ['noteId', 'draftId'].every(k => typeof pending[k] === 'string');
+      const minimal = { ...defaults, pendingEmission: safe ? { noteId: pending.noteId, draftId: pending.draftId } : null };
+      localStorage.setItem(key, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), form: minimal }));
+      return safe ? minimal : null;
+    }
     for (const [name, fallback] of Object.entries(defaults)) {
       if (['recipient', 'items', 'taxes', 'approx', 'savedAttempt', 'pendingEmission'].includes(name)) continue;
       if (typeof value[name] !== typeof fallback) return null;

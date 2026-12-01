@@ -1,0 +1,8 @@
+# Reviewed historical false positives only; new matches are not ignored.
+# Java record parameter declarations, documented fictitious passwords, and an empty truststore password followed by NFSE_ENVIRONMENT.
+b27923326ffcaed89090edd64f6a6ebe63d78caa:src/main/java/br/com/fiscal/model/CertificateModels.java:generic-api-key:24
+46aaa0f5157b4a8be8f2962696dd9d44b6e731e2:.env.example:generic-api-key:5
+46aaa0f5157b4a8be8f2962696dd9d44b6e731e2:.env.example:generic-api-key:20
+46aaa0f5157b4a8be8f2962696dd9d44b6e731e2:docs/POSTGRESQL.md:generic-api-key:57
+46aaa0f5157b4a8be8f2962696dd9d44b6e731e2:README.md:generic-api-key:37
+46aaa0f5157b4a8be8f2962696dd9d44b6e731e2:src/main/java/br/com/fiscal/CertificateVault.java:generic-api-key:23

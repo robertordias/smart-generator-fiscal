@@ -78,6 +78,12 @@ public class NfseController {
         vault.revoke(a, id);
     }
 
+    @PostMapping("/certificates/{id}/rotate-key")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void rotateKey(@AuthenticationPrincipal AuthModels.Account a, @PathVariable UUID id) {
+        vault.rotateKey(a, id);
+    }
+
     @GetMapping("/issuers/{id}/proxy")
     public ProxyResponse proxy(
             @AuthenticationPrincipal AuthModels.Account a, @PathVariable UUID id) {

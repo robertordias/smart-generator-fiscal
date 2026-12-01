@@ -18,9 +18,16 @@ import java.util.Set;
 public class SessionAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private final LoginSessionService sessions;
+    private final br.com.fiscal.service.UserService users;
 
     public SessionAuthenticationFilter(LoginSessionService sessions) {
+        this(sessions, null);
+    }
+
+    public SessionAuthenticationFilter(
+            LoginSessionService sessions, br.com.fiscal.service.UserService users) {
         this.sessions = sessions;
+        this.users = users;
     }
 
     public static String cookie(HttpServletRequest request) {
@@ -71,7 +78,19 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
             var current = session.get();
-            request.setAttribute(AuditContext.ACTOR_ATTRIBUTE, current.account());
+            var account = current.account();
+            if (users != null)
+                try {
+                    account = users.loadByEmail(account.username());
+                    if (!account.tenant().equals(current.account().tenant()))
+                        throw new IllegalStateException();
+                } catch (RuntimeException revoked) {
+                    sessions.revoke(token);
+                    reject(response, 401, "Sessão encerrada. Entre novamente.");
+                    return;
+                }
+
+            request.setAttribute(AuditContext.ACTOR_ATTRIBUTE, account);
             if (!READ_METHODS.contains(request.getMethod())
                     && !LoginSessionService.matches(
                             current.csrfToken(), request.getHeader("X-CSRF-Token"))) {
@@ -81,9 +100,12 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(
                     UsernamePasswordAuthenticationToken.authenticated(
-                            current.account(), null, current.account().getAuthorities()));
+                            account, null, account.getAuthorities()));
             SecurityContextHolder.setContext(context);
-            request.setAttribute(LoginSessionService.REQUEST_ATTRIBUTE, current);
+            request.setAttribute(
+                    LoginSessionService.REQUEST_ATTRIBUTE,
+                    new LoginSessionService.Session(
+                            account, current.csrfToken(), current.expiresAt()));
         }
         chain.doFilter(request, response);
     }

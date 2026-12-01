@@ -1,5 +1,7 @@
 package br.com.fiscal;
 
+import static br.com.fiscal.SecurityAssertions.statusException;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import br.com.fiscal.config.NfseSettings;
@@ -30,7 +32,6 @@ import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.file.*;
@@ -402,7 +403,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         null,
                         null,
                         null);
-        assertThrows(ResponseStatusException.class, () -> service.prepare(manager, wrongRecipient));
+        statusException(() -> service.prepare(manager, wrongRecipient));
     }
 
     @Test
@@ -456,10 +457,8 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         var note = prepare();
         LocalDate from = draft.competence().withDayOfMonth(1), to = from.plusMonths(1).minusDays(1);
         assertEquals(0, office.summary(manager, null, "HOMOLOGACAO", from, to).documents());
-        assertThrows(
-                ResponseStatusException.class,
-                () -> office.export(manager, null, "HOMOLOGACAO", from, to));
-        assertThrows(ResponseStatusException.class, () -> service.sharing(manager, note.id()));
+        statusException(() -> office.export(manager, null, "HOMOLOGACAO", from, to));
+        statusException(() -> service.sharing(manager, note.id()));
         service.transmit(manager, note.id(), confirm());
         var share = service.sharing(manager, note.id());
         assertEquals("Tomador teste", share.recipientName());
@@ -496,23 +495,15 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                 new AuthModels.Account("cliente", "", manager.tenant(), issuer.id(), "CLIENTE");
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> office.export(client, null, "HOMOLOGACAO", from, to))
+                statusException(() -> office.export(client, null, "HOMOLOGACAO", from, to))
                         .getStatusCode()
                         .value());
         var foreign = new AuthModels.Account("outro", "", UUID.randomUUID(), null, "GESTOR");
         assertEquals(0, office.summary(foreign, null, "HOMOLOGACAO", from, to).documents());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> service.sharing(foreign, note.id()))
-                        .getStatusCode()
-                        .value());
-        assertThrows(
-                ResponseStatusException.class,
-                () -> office.summary(manager, null, "HOMOLOGACAO", from, to.plusYears(2)));
+                statusException(() -> service.sharing(foreign, note.id())).getStatusCode().value());
+        statusException(() -> office.summary(manager, null, "HOMOLOGACAO", from, to.plusYears(2)));
     }
 
     @Test
@@ -568,14 +559,9 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                 new AuthModels.Account("cliente", "", manager.tenant(), issuer.id(), "CLIENTE");
         assertEquals(
                 1, service.list(client, null, 0, 10, "AUTHORIZED", "", null, null, KEY).total());
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.list(manager, null, 0, 10, "INVALID", "", null, null, ""));
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.list(manager, null, 0, 10, "", "INVALID", null, null, ""));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(() -> service.list(manager, null, 0, 10, "INVALID", "", null, null, ""));
+        statusException(() -> service.list(manager, null, 0, 10, "", "INVALID", null, null, ""));
+        statusException(
                 () ->
                         service.list(
                                 manager,
@@ -687,8 +673,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         null,
                         new NfseModels.Address("3550308", "01001000", "Rua teste", "10", "Centro"));
         var error =
-                assertThrows(
-                        ResponseStatusException.class,
+                statusException(
                         () ->
                                 service.prepare(
                                         manager,
@@ -814,8 +799,8 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         null,
                         base.totalTaxesXml(),
                         null);
-        assertThrows(ResponseStatusException.class, () -> service.prepare(manager, mismatch));
-        var missing = assertThrows(ResponseStatusException.class, this::prepare);
+        statusException(() -> service.prepare(manager, mismatch));
+        var missing = statusException(this::prepare);
         assertTrue(missing.getReason().contains("endereço nacional completo"));
         var recipient =
                 new NfseModels.Recipient(
@@ -888,9 +873,8 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                                                         .readAllBytes(),
                                                 java.nio.charset.StandardCharsets.UTF_8))));
         var foreign = new AuthModels.Account("other", "", UUID.randomUUID(), null, "GESTOR");
-        assertThrows(
-                ResponseStatusException.class, () -> vault.load(foreign.tenant(), certificate));
-        assertThrows(ResponseStatusException.class, () -> service.get(foreign, note.id()));
+        statusException(() -> vault.load(foreign.tenant(), certificate));
+        statusException(() -> service.get(foreign, note.id()));
     }
 
     @Test
@@ -900,9 +884,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         assertEquals("AUTHORIZED", authorized.status());
         assertEquals(KEY, authorized.accessKey());
         assertTrue(service.artifact(manager, note.id(), "xml").contains("<NFSe"));
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(manager, note.id(), confirm()));
+        statusException(() -> service.transmit(manager, note.id(), confirm()));
         assertEquals(1, gateway.posts);
         gateway.mode = "CANCEL_REJECT";
         var rejected =
@@ -928,9 +910,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         var note = prepare();
         gateway.mode = "TIMEOUT_AFTER";
         assertEquals("UNKNOWN", service.transmit(manager, note.id(), confirm()).status());
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(manager, note.id(), confirm()));
+        statusException(() -> service.transmit(manager, note.id(), confirm()));
         assertEquals("AUTHORIZED", service.reconcile(manager, note.id()).status());
         assertEquals(1, gateway.posts);
     }
@@ -990,7 +970,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         true,
                         true,
                         true));
-        assertThrows(ResponseStatusException.class, this::prepare);
+        statusException(this::prepare);
         service.saveProxy(
                 manager,
                 issuer.id(),
@@ -1003,9 +983,8 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         true,
                         true,
                         true));
-        assertThrows(ResponseStatusException.class, this::prepare);
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(this::prepare);
+        statusException(
                 () ->
                         service.saveProxy(
                                 manager,
@@ -1035,7 +1014,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         true,
                         true,
                         true));
-        assertThrows(ResponseStatusException.class, this::prepare);
+        statusException(this::prepare);
         service.saveProxy(
                 manager,
                 issuer.id(),
@@ -1049,21 +1028,16 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         true,
                         true));
         var note = prepare();
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         service.saveProfile(
                                 manager,
                                 issuer.id(),
                                 new NfseModels.Profile("3", "1", "0", "", "1", 0)));
         var client = new AuthModels.Account("client", "", manager.tenant(), issuer.id(), "CLIENTE");
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(client, note.id(), confirm()));
+        statusException(() -> service.transmit(client, note.id(), confirm()));
         vault.revoke(manager, certificate);
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(manager, note.id(), confirm()));
+        statusException(() -> service.transmit(manager, note.id(), confirm()));
         assertEquals(0, gateway.posts);
     }
 
@@ -1072,8 +1046,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         var note = prepare();
         gateway.mode = "MISMATCH";
         assertEquals("UNKNOWN", service.transmit(manager, note.id(), confirm()).status());
-        assertThrows(
-                ResponseStatusException.class, () -> service.artifact(manager, note.id(), "xml"));
+        statusException(() -> service.artifact(manager, note.id(), "xml"));
     }
 
     @Test
@@ -1090,9 +1063,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                                         "1", "Cancelamento de teste sem resposta", issuer.cnpj()))
                         .status());
         String request = gateway.requestEvent;
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.retryCancel(manager, note.id(), confirm()));
+        statusException(() -> service.retryCancel(manager, note.id(), confirm()));
         assertTrue(service.reconcile(manager, note.id()).retryAllowed());
         gateway.mode = "OK";
         assertEquals("CANCELLED", service.retryCancel(manager, note.id(), confirm()).status());
@@ -1106,7 +1077,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         .withProperty("NFSE_ENVIRONMENT", "PRODUCAO");
         var settings = new NfseSettings(env, Clock.systemUTC());
         var production = new NationalXml(settings);
-        assertThrows(ResponseStatusException.class, () -> settings.enabled("PRODUCAO"));
+        statusException(() -> settings.enabled("PRODUCAO"));
         String generated =
                 production.build(
                         input(),
@@ -1118,7 +1089,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         production.validate(production.parse(generated), "DPS_v1.01.xsd");
         assertFalse(generated.contains("finNFSe"));
         env.withProperty("NFSE_PRODUCTION_URL", "http://evil.invalid/");
-        assertThrows(ResponseStatusException.class, () -> settings.endpoint("PRODUCAO", "nfse"));
+        statusException(() -> settings.endpoint("PRODUCAO", "nfse"));
     }
 
     @Test
@@ -1141,16 +1112,13 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         var note = prepare();
         gateway.mode = "REJECT";
         assertEquals("REJECTED", service.transmit(manager, note.id(), confirm()).status());
-        assertThrows(
-                ResponseStatusException.class, () -> service.artifact(manager, note.id(), "xml"));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(() -> service.artifact(manager, note.id(), "xml"));
+        statusException(
                 () ->
                         xml.parse(
                                 "<!DOCTYPE x [<!ENTITY a SYSTEM"
                                         + " 'file:///etc/passwd'>]><DPS>&a;</DPS>"));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         xml.validate(
                                 xml.parse("<DPS xmlns='" + NationalXml.NS + "' versao='1.01'/>"),
@@ -1204,16 +1172,14 @@ class NfseIntegrationTest extends DatabaseTestSupport {
     void clientCanIssueOnlyFromServerAppliedModelsAndExplicitGrant() {
         var client = clientAccount();
         assertTrue(clientApi.accessLink(manager, issuer.id()).requiresLogin());
-        assertThrows(
-                ResponseStatusException.class, () -> clientApi.accessLink(client, issuer.id()));
+        statusException(() -> clientApi.accessLink(client, issuer.id()));
         var recipient =
                 recipientService.createRecipient(
                         manager,
                         issuer.id(),
                         new NfseModels.Recipient("52998224725", "Tomador cliente", null, null));
         assertFalse(clientApi.setup(client, LocalDate.of(2026, 11, 17)).enabled());
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () -> clientApi.draft(client, "before-grant", clientInput(1, recipient.id())));
         var config = allowClient();
         String key = UUID.randomUUID().toString();
@@ -1225,7 +1191,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         assertEquals("001", preview.snapshot().commercial().municipalServiceCode());
         assertEquals(new BigDecimal("5.0000"), preview.snapshot().defaults().values().issRate());
         assertTrue(preview.snapshot().description().contains("Contrato de teste"));
-        assertThrows(ResponseStatusException.class, () -> service.prepare(client, input()));
+        statusException(() -> service.prepare(client, input()));
         var prepared = clientApi.prepare(client, preview.id());
         assertEquals(0, gateway.posts);
         assertEquals("PREPARED", prepared.status());
@@ -1233,8 +1199,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         assertEquals("001", xml.text(document.getDocumentElement(), "infDPS/serv/cServ/cTribMun"));
         assertEquals("AUTHORIZED", service.transmit(client, prepared.id(), confirm()).status());
         assertEquals(1, gateway.posts);
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         service.cancel(
                                 client,
@@ -1265,9 +1230,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                 manager,
                 issuer.id(),
                 new ClientEmissionModels.Settings(config.version(), false, config.models()));
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(client, prepared.id(), confirm()));
+        statusException(() -> service.transmit(client, prepared.id(), confirm()));
         assertEquals(0, gateway.posts);
         assertEquals("PREPARED", service.get(client, prepared.id()).status());
         // Consultation remains available after emission access is revoked.
@@ -1280,18 +1243,13 @@ class NfseIntegrationTest extends DatabaseTestSupport {
         var client = clientAccount();
         allowClient();
         var generic = prepare();
-        assertThrows(ResponseStatusException.class, () -> clientApi.prepare(client, draft.id()));
-        assertThrows(
-                ResponseStatusException.class,
-                () -> service.transmit(client, generic.id(), confirm()));
+        statusException(() -> clientApi.prepare(client, draft.id()));
+        statusException(() -> service.transmit(client, generic.id(), confirm()));
         var other =
                 new AuthModels.Account(
                         "outro@example.test", "", UUID.randomUUID(), issuer.id(), "CLIENTE");
-        assertThrows(
-                ResponseStatusException.class,
-                () -> clientApi.setup(other, LocalDate.of(2026, 11, 17)));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(() -> clientApi.setup(other, LocalDate.of(2026, 11, 17)));
+        statusException(
                 () ->
                         clientApi.configure(
                                 client,
@@ -1317,8 +1275,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         null,
                         "",
                         "");
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         draftService.draft(
                                 client,
@@ -1365,8 +1322,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
                                 .isBadRequest());
         var client = new AuthModels.Account(email, "", manager.tenant(), issuer.id(), "CLIENTE");
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         clientApi.createUser(
                                 client,
@@ -1446,7 +1402,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         .findFirst()
                         .orElseThrow();
         assertEquals(transmitter.id(), authorized.actorUserId());
-        assertEquals("GESTOR", authorized.actorRole());
+        assertEquals("ADMIN", authorized.actorRole());
         assertEquals(requestId, authorized.requestId());
         assertEquals(issuer.id(), authorized.issuerId());
         assertEquals(0, draft.amount().compareTo(authorized.amount()));
@@ -1489,9 +1445,7 @@ class NfseIntegrationTest extends DatabaseTestSupport {
                         "foreign@example.test", "", UUID.randomUUID(), null, "GESTOR");
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> service.auditReport(foreign, note.id()))
+                statusException(() -> service.auditReport(foreign, note.id()))
                         .getStatusCode()
                         .value());
     }

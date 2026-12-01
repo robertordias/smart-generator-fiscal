@@ -1,0 +1,80 @@
+# Usar SOMENTE junto com compose.security.yaml. Volume separado do ambiente antigo.
+name: fiscal-security-production
+services:
+  postgres:
+    entrypoint: [/bin/sh, /opt/fiscal/tls-entrypoint.sh]
+    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/postgres-tls/server.crt, -c, ssl_key_file=/run/postgres-tls/server.key]
+    volumes:
+      - ./deploy/postgres/tls-entrypoint.sh:/opt/fiscal/tls-entrypoint.sh:ro
+      - ./secrets/postgres:/run/pg-tls-source:ro
+  keycloak:
+    command: [start, --import-realm, --http-enabled=true, --proxy-headers=xforwarded]
+    environment:
+      KC_HOSTNAME: https://${AUTH_DOMAIN:?Defina AUTH_DOMAIN}
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak?sslmode=verify-full&sslrootcert=/run/pg-ca/ca.crt
+      APP_PUBLIC_URL: https://${SITE_DOMAIN:?Defina SITE_DOMAIN}
+    ports: !reset []
+    volumes: !override
+      - ./deploy/keycloak/realm-production.json:/opt/keycloak/data/import/fiscal-realm.json:ro
+      - ./secrets/postgres/ca.crt:/run/pg-ca/ca.crt:ro
+  migrator:
+    image: fiscal-security-backend:${APP_IMAGE_TAG:-local}
+    build: .
+    entrypoint: [java, -Dloader.main=br.com.fiscal.MigrationRunner, -cp, /app/app.jar, org.springframework.boot.loader.launch.PropertiesLauncher]
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/fiscal?sslmode=verify-full&sslrootcert=/run/fiscal-secrets/postgres/ca.crt
+      DB_MIGRATION_USER: fiscal_migrator
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Defina DB_MIGRATION_PASSWORD}
+    volumes:
+      - ./secrets/postgres/ca.crt:/run/fiscal-secrets/postgres/ca.crt:ro
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: 'no'
+  backend:
+    depends_on:
+      migrator: {condition: service_completed_successfully}
+    environment:
+      SPRING_FLYWAY_ENABLED: 'false'
+      DB_MIGRATION_USER: !reset null
+      DB_MIGRATION_PASSWORD: !reset null
+      DB_URL: jdbc:postgresql://postgres:5432/fiscal?sslmode=verify-full&sslrootcert=/run/fiscal-secrets/postgres/ca.crt
+      APP_ENVIRONMENT: production
+      APP_LOG_FORMAT: ecs
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: ERROR
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_JDBC: INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: INFO
+      APP_COOKIE_SECURE: 'true'
+      APP_PUBLIC_URL: https://${SITE_DOMAIN:?Defina SITE_DOMAIN}
+      OIDC_ISSUER_URL: https://${AUTH_DOMAIN:?Defina AUTH_DOMAIN}/realms/fiscal
+      OIDC_BACKCHANNEL_URL: https://${AUTH_DOMAIN:?Defina AUTH_DOMAIN}/realms/fiscal
+      OIDC_BOOTSTRAP_EMAIL: ${OIDC_BOOTSTRAP_EMAIL:?Informe o e-mail do administrador existente}
+      OIDC_BOOTSTRAP_SUBJECT: ${OIDC_BOOTSTRAP_SUBJECT:?Informe o subject criado no Keycloak}
+      APP_ADMIN_EMAIL: ${OIDC_BOOTSTRAP_EMAIL:?Informe o e-mail do administrador}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:?Senha inicial local aleatória, não usada no login OIDC}
+      APP_ADMIN_NAME: ${APP_ADMIN_NAME:-Administrador}
+      NFSE_ENVIRONMENT: ${NFSE_ENVIRONMENT:-HOMOLOGACAO}
+      NFSE_PRODUCTION_ENABLED: ${NFSE_PRODUCTION_ENABLED:-false}
+      NFSE_CHECK_REVOCATION: 'true'
+      NFSE_SIGNATURE_ALGORITHM: SHA256
+      JAVA_TOOL_OPTIONS: -Dcom.sun.security.enableCRLDP=true
+  frontend:
+    ports: !reset []
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Defina SITE_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN:?Defina AUTH_DOMAIN}
+      TLS_EMAIL: ${TLS_EMAIL:?Defina TLS_EMAIL}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - ./deploy/Caddyfile.security:/etc/caddy/Caddyfile:ro
+      - security_caddy_data:/data
+      - security_caddy_config:/config
+    networks: [web]
+    depends_on: [frontend, keycloak]
+    restart: unless-stopped
+volumes:
+  security_caddy_data: {}
+  security_caddy_config: {}

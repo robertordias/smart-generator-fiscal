@@ -36,6 +36,8 @@ public class DraftService {
         this.json = json;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public DraftPage drafts(
             AuthModels.Account a, UUID issuerId, LocalDate from, LocalDate to, int page, int size) {
         if (page < 0
@@ -49,6 +51,8 @@ public class DraftService {
                 a.tenant(), issuerService.scopedIssuer(a, issuerId), from, to, page, size);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Dashboard dashboard(AuthModels.Account a, UUID issuerId, LocalDate referenceDate) {
         return drafts.dashboard(
                 a.tenant(), a.issuer(), issuerService.scopedIssuer(a, issuerId), referenceDate);
@@ -69,6 +73,8 @@ public class DraftService {
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     @Transactional
     public Draft draft(AuthModels.Account a, String key, DraftInput v) {
         if (!key.matches("[a-zA-Z0-9_-]{1,100}"))
@@ -103,7 +109,7 @@ public class DraftService {
                         "Valor informado difere da soma dos itens");
             var applied = InvoiceForm.applied(defaults.values(), v.commercial());
             if (InvoiceForm.changed(defaults.values(), applied)) {
-                if (!a.role().equals("GESTOR"))
+                if (!a.hasPermission("company:manage"))
                     throw new ResponseStatusException(
                             HttpStatus.FORBIDDEN,
                             "As regras fiscais do cliente são definidas pelo contador");
@@ -138,6 +144,8 @@ public class DraftService {
         return new Draft(id, v.issuerId(), v.competence(), v.amount(), "DRAFT", snapshot);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Draft getDraft(AuthModels.Account a, UUID id) {
         return drafts.find(a.tenant(), a.issuer(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

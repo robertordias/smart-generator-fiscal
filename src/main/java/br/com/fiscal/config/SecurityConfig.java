@@ -21,6 +21,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 @Configuration
+@org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -47,21 +48,57 @@ public class SecurityConfig {
     }
 
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "APP_AUTH_MODE",
+            havingValue = "legacy",
+            matchIfMissing = true)
     public SecurityFilterChain chain(
-            HttpSecurity http, LoginSessionService sessions, SecurityAuditService audit)
+            HttpSecurity http,
+            LoginSessionService sessions,
+            SecurityAuditService audit,
+            br.com.fiscal.security.RequestLimits limits,
+            UserService userService)
             throws Exception {
+        br.com.fiscal.security.SecurityHeaders.apply(http);
         return http.csrf(csrf -> csrf.disable()) // Cookie-session CSRF is checked by
                 // SessionAuthenticationFilter.
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(
                         a ->
-                                a.requestMatchers("/api/auth/login", "/health")
+                                a.requestMatchers("/api/auth/login", "/api/auth/config", "/health")
                                         .permitAll()
                                         .anyRequest()
                                         .authenticated())
                 .addFilterBefore(
-                        new SessionAuthenticationFilter(sessions), BasicAuthenticationFilter.class)
-                .addFilterBefore(new RequestAuditFilter(audit), SessionAuthenticationFilter.class)
+                        new SessionAuthenticationFilter(sessions, userService),
+                        BasicAuthenticationFilter.class)
+                .addFilterBefore(
+                        new RequestAuditFilter(audit),
+                        org.springframework.security.web.context.SecurityContextHolderFilter.class)
+                .addFilterAfter(
+                        new br.com.fiscal.security.RateLimitFilter(limits, true),
+                        BasicAuthenticationFilter.class)
+                .addFilterAfter(
+                        new br.com.fiscal.security.RateLimitFilter(limits, false),
+                        RequestAuditFilter.class)
+                .exceptionHandling(
+                        e ->
+                                e.authenticationEntryPoint(
+                                                (req, res, ex) -> {
+                                                    res.setStatus(401);
+                                                    res.setContentType("application/json");
+                                                    res.getWriter()
+                                                            .write(
+                                                                    "{\"error\":\"Autenticação"
+                                                                            + " necessária\"}");
+                                                })
+                                        .accessDeniedHandler(
+                                                (req, res, ex) -> {
+                                                    res.setStatus(403);
+                                                    res.setContentType("application/json");
+                                                    res.getWriter()
+                                                            .write("{\"error\":\"Acesso negado\"}");
+                                                }))
                 .httpBasic(Customizer.withDefaults())
                 .build();
     }

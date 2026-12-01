@@ -21,9 +21,9 @@ public class SecurityAuditRepository {
         String name = actor == null ? null : actor.username();
         db.update(
                 "INSERT INTO"
-                    + " security_audit(id,request_id,tenant_id,issuer_id,actor_user_id,actor,actor_role,resource_id,http_method,route,http_status,outcome,duration_ms)"
+                    + " security_audit(id,request_id,tenant_id,issuer_id,actor_user_id,actor,actor_role,resource_id,http_method,route,http_status,outcome,duration_ms,source_ip)"
                     + " VALUES(?,?,?,?,(SELECT id FROM app_user WHERE tenant_id=? AND"
-                    + " email=?),?,?,?,?,?,?,?,?)",
+                    + " email=?),?,?,?,?,?,?,?,?,?)",
                 UUID.randomUUID(),
                 event.requestId(),
                 tenant,
@@ -31,12 +31,13 @@ public class SecurityAuditRepository {
                 tenant,
                 name,
                 name,
-                actor == null ? null : actor.role(),
+                actor == null ? null : actor.securityRole(),
                 event.resourceId(),
                 event.method(),
                 event.route(),
                 event.status(),
                 event.status() < 400 ? "SUCCESS" : event.status() < 500 ? "REJECTED" : "FAILED",
-                event.durationMs());
+                event.durationMs(),
+                event.sourceIp());
     }
 }

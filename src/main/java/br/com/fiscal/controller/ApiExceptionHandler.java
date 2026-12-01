@@ -11,6 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(
         assignableTypes = {
             AuthController.class,
+            BffAuthController.class,
+            AccessAdministrationController.class,
             NfseController.class,
             ClientEmissionController.class,
             OfficeController.class

@@ -14,7 +14,19 @@ public final class AuditModels {
             String method,
             String route,
             int status,
-            long durationMs) {}
+            long durationMs,
+            String sourceIp) {
+        public RequestEvent(
+                UUID requestId,
+                AuthModels.Account actor,
+                UUID resourceId,
+                String method,
+                String route,
+                int status,
+                long durationMs) {
+            this(requestId, actor, resourceId, method, route, status, durationMs, null);
+        }
+    }
 
     public record Event(
             UUID id,

@@ -1,3 +1,5 @@
+> Configuração legada. Para novas instalações com OIDC, MFA, RLS e TLS PostgreSQL, use [DEPLOYMENT.md](DEPLOYMENT.md). O compose cloud antigo agora recusa iniciar sem a configuração de segurança de produção.
+
 # Hospedagem com Docker e HTTPS
 
 Esta configuração prepara a aplicação para um servidor Linux com Docker Engine e Docker Compose. Não cria servidor, conta, domínio ou cobrança; nenhum serviço externo é contratado automaticamente. A publicação real depende de escolher a hospedagem e configurar o DNS.

@@ -1,5 +1,7 @@
 package br.com.fiscal;
 
+import static br.com.fiscal.SecurityAssertions.statusException;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -21,7 +23,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -200,15 +201,12 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(saved, recipientService.recipients(client, second.id()).getFirst());
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> recipientService.recipientCatalog(client))
+                statusException(() -> recipientService.recipientCatalog(client))
                         .getStatusCode()
                         .value());
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         recipientService.linkRecipient(
                                                 client,
@@ -219,8 +217,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                         .value());
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         recipientService.updateRecipient(
                                                 client, second.id(), saved.id(), input))
@@ -240,8 +237,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertTrue(recipientService.recipientCatalog(foreign).isEmpty());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         recipientService.linkRecipient(
                                                 foreign,
@@ -341,8 +337,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                 new AuthModels.Account("cliente", "", manager.tenant(), issuer.id(), "CLIENTE");
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.updateDefaults(
                                                 client, issuer.id(), original.id(), 2, changed))
@@ -351,8 +346,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         var other = createIssuer();
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.updateDefaults(
                                                 manager, other.id(), original.id(), 2, changed))
@@ -361,8 +355,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         var foreign = new AuthModels.Account("outro", "", UUID.randomUUID(), null, "GESTOR");
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.updateDefaults(
                                                 foreign, issuer.id(), original.id(), 2, changed))
@@ -404,8 +397,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(commercial, stored.commercial());
         assertEquals(new BigDecimal("1000.00"), stored.totals().estimatedNet());
         assertTrue(stored.description().contains("4 x R$ 250.00"));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         draftService.draft(
                                 manager,
@@ -419,8 +411,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                                         "Padrão",
                                         commercial)));
         var changed = InvoiceFormTest.details(true, "100", "10");
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         draftService.draft(
                                 manager,
@@ -516,9 +507,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         var foreign = new AuthModels.Account("outro", "", UUID.randomUUID(), null, "GESTOR");
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> fiscalDefaultsService.services(foreign, issuer.id(), start))
+                statusException(() -> fiscalDefaultsService.services(foreign, issuer.id(), start))
                         .getStatusCode()
                         .value());
     }
@@ -544,8 +533,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertThrows(
                 org.springframework.dao.DataIntegrityViolationException.class,
                 () -> recipientService.createRecipient(a, first.id(), input));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         recipientService.createRecipient(
                                 a,
@@ -558,8 +546,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(changed, recipientService.recipients(a, first.id()).getFirst().values());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         recipientService.updateRecipient(
                                                 a, second.id(), saved.id(), changed))
@@ -569,24 +556,18 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(1, recipientService.recipients(client, first.id()).size());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> recipientService.recipients(client, second.id()))
+                statusException(() -> recipientService.recipients(client, second.id()))
                         .getStatusCode()
                         .value());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> recipientService.createRecipient(client, second.id(), input))
+                statusException(() -> recipientService.createRecipient(client, second.id(), input))
                         .getStatusCode()
                         .value());
         var foreign = new AuthModels.Account("outro", "", UUID.randomUUID(), null, "GESTOR");
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> recipientService.recipients(foreign, first.id()))
+                statusException(() -> recipientService.recipients(foreign, first.id()))
                         .getStatusCode()
                         .value());
     }
@@ -678,8 +659,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         var issuer = createIssuer();
         assertEquals(
                 422,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.effectiveDefaults(
                                                 manager, issuer.id(), LocalDate.of(2025, 1, 1)))
@@ -687,8 +667,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                         .value());
         fiscalDefaultsService.defaults(
                 manager, issuer.id(), policy(LocalDate.of(2026, 1, 1), "Original"));
-        assertThrows(
-                ResponseStatusException.class,
+        statusException(
                 () ->
                         draftService.draft(
                                 manager,
@@ -725,8 +704,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(first.id(), draftService.draft(manager, key, input).id());
         assertEquals(
                 409,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         draftService.draft(
                                                 manager,
@@ -750,8 +728,7 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertTrue(issuerService.issuers(foreign).isEmpty());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.effectiveDefaults(
                                                 foreign, issuer.id(), LocalDate.now()))
@@ -759,8 +736,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                         .value());
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.effectiveDefaults(
                                                 client, other.id(), LocalDate.now()))
@@ -768,8 +744,7 @@ class FiscalApiTest extends DatabaseTestSupport {
                         .value());
         assertEquals(
                 403,
-                assertThrows(
-                                ResponseStatusException.class,
+                statusException(
                                 () ->
                                         fiscalDefaultsService.defaults(
                                                 client,
@@ -787,18 +762,14 @@ class FiscalApiTest extends DatabaseTestSupport {
                                 issuer.id(), LocalDate.of(2026, 1, 1), BigDecimal.TEN, null, null));
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> draftService.getDraft(foreign, draft.id()))
+                statusException(() -> draftService.getDraft(foreign, draft.id()))
                         .getStatusCode()
                         .value());
         var otherClient =
                 new AuthModels.Account("otherClient", "", manager.tenant(), other.id(), "CLIENTE");
         assertEquals(
                 404,
-                assertThrows(
-                                ResponseStatusException.class,
-                                () -> draftService.getDraft(otherClient, draft.id()))
+                statusException(() -> draftService.getDraft(otherClient, draft.id()))
                         .getStatusCode()
                         .value());
     }
@@ -901,12 +872,8 @@ class FiscalApiTest extends DatabaseTestSupport {
         assertEquals(
                 1, draftService.dashboard(client, null, LocalDate.of(2026, 11, 11)).companies());
         assertEquals(1, draftService.dashboard(client, null, LocalDate.of(2026, 11, 11)).drafts());
-        assertThrows(
-                ResponseStatusException.class,
-                () -> draftService.drafts(client, second.id(), null, null, 0, 10));
-        assertThrows(
-                ResponseStatusException.class,
-                () -> draftService.dashboard(b, first.id(), LocalDate.of(2026, 11, 11)));
+        statusException(() -> draftService.drafts(client, second.id(), null, null, 0, 10));
+        statusException(() -> draftService.dashboard(b, first.id(), LocalDate.of(2026, 11, 11)));
     }
 
     @Test

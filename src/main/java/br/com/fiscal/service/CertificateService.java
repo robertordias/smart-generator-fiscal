@@ -30,19 +30,28 @@ public class CertificateService {
 
     private final CertificateRepository repository;
     private final NfseSettings settings;
+    private final br.com.fiscal.secrets.SecretProvider secrets;
     private final SecureRandom random = new SecureRandom();
 
-    public CertificateService(CertificateRepository repository, NfseSettings settings) {
+    public CertificateService(
+            CertificateRepository repository,
+            NfseSettings settings,
+            br.com.fiscal.secrets.SecretProvider secrets) {
         CertificateValidation.initialize();
         this.repository = repository;
         this.settings = settings;
+        this.secrets = secrets;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
     public List<Metadata> list(AuthModels.Account a) {
         manager(a);
         return repository.list(a.tenant());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#account, 'certificate:manage')")
     public Metadata importCertificate(
             AuthModels.Account account, br.com.fiscal.model.NfseModels.CertificateInput input) {
         byte[] bytes;
@@ -55,6 +64,8 @@ public class CertificateService {
                 account, input.label(), input.holderTaxId(), bytes, input.password().toCharArray());
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
     public Metadata save(
             AuthModels.Account a, String label, String holder, byte[] bytes, char[] password) {
         manager(a);
@@ -68,7 +79,8 @@ public class CertificateService {
                                     MessageDigest.getInstance("SHA-256")
                                             .digest(material.certificate().getEncoded()));
             var expires = material.certificate().getNotAfter().toInstant().atOffset(ZoneOffset.UTC);
-            byte[] encrypted = encrypt(bytes, a.tenant() + ":" + id + ":pfx");
+            String version = activeVersion();
+            byte[] encrypted = encrypt(bytes, a.tenant() + ":" + id + ":pfx", version);
             byte[] secret = new String(password).getBytes(StandardCharsets.UTF_8);
             try {
                 repository.insert(
@@ -79,7 +91,8 @@ public class CertificateService {
                         fingerprint,
                         expires,
                         encrypted,
-                        encrypt(secret, a.tenant() + ":" + id + ":password"));
+                        encrypt(secret, a.tenant() + ":" + id + ":password", version),
+                        version);
             } finally {
                 Arrays.fill(secret, (byte) 0);
             }
@@ -99,9 +112,14 @@ public class CertificateService {
         var rows = repository.findActive(tenant, id);
         if (rows.isEmpty()) throw bad("Certificado não encontrado, revogado ou sem acesso");
         var row = rows.getFirst();
-        byte[] bytes = decrypt((byte[]) row.get("ENCRYPTED_PFX"), tenant + ":" + id + ":pfx");
+        String version = Objects.toString(row.get("KEY_VERSION"), "v1");
+        byte[] bytes =
+                decrypt((byte[]) row.get("ENCRYPTED_PFX"), tenant + ":" + id + ":pfx", version);
         byte[] secret =
-                decrypt((byte[]) row.get("ENCRYPTED_PASSWORD"), tenant + ":" + id + ":password");
+                decrypt(
+                        (byte[]) row.get("ENCRYPTED_PASSWORD"),
+                        tenant + ":" + id + ":password",
+                        version);
         char[] password = new String(secret, StandardCharsets.UTF_8).toCharArray();
         try {
             Material material = open(bytes, password);
@@ -123,6 +141,8 @@ public class CertificateService {
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
     public void revoke(AuthModels.Account a, UUID id) {
         manager(a);
         if (repository.revoke(a.tenant(), id) == 0)
@@ -131,7 +151,7 @@ public class CertificateService {
     }
 
     public static void manager(AuthModels.Account a) {
-        if (!a.role().equals("GESTOR"))
+        if (!a.role().equals("GESTOR") || !a.allCompanies())
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Exige perfil gestor/contador");
     }
@@ -289,28 +309,75 @@ public class CertificateService {
         return result;
     }
 
-    private byte[] key() {
+    private String activeVersion() {
+        String version = settings.env().getProperty("NFSE_ACTIVE_KEY_VERSION", "v1");
+        if (!version.matches("v[1-9][0-9]{0,7}")) throw bad("Versão da chave inválida");
+        return version;
+    }
+
+    private byte[] key(String version, boolean password) {
         try {
-            byte[] key =
-                    Base64.getDecoder()
-                            .decode(settings.env().getRequiredProperty("NFSE_MASTER_KEY"));
+            String name =
+                    version.equals("v1")
+                            ? "NFSE_MASTER_KEY"
+                            : (password ? "NFSE_PASSWORD_KEY_" : "NFSE_MASTER_KEY_")
+                                    + version.toUpperCase(java.util.Locale.ROOT);
+            byte[] key = Base64.getDecoder().decode(secrets.required(name));
             if (key.length != 32) throw new IllegalArgumentException();
+            if (settings.env().getProperty("APP_ENVIRONMENT", "development").equals("production")) {
+                var distinct = new java.util.HashSet<Byte>();
+                for (byte value : key) distinct.add(value);
+                if (distinct.size() < 8) throw new IllegalArgumentException();
+            }
             return key;
         } catch (Exception ex) {
             throw bad(
-                    "Configure NFSE_MASTER_KEY com uma chave Base64 de 32 bytes e preserve-a para"
-                            + " reabrir os certificados");
+                    "Chave de criptografia indisponível ou inválida para a versão do certificado");
         }
     }
 
-    private byte[] encrypt(byte[] data, String context) {
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'certificate:manage')")
+    public void rotateKey(AuthModels.Account a, UUID id) {
+        manager(a);
+        var rows = repository.lockActive(a.tenant(), id);
+        if (rows.isEmpty()) throw bad("Certificado não encontrado");
+        var row = rows.getFirst();
+        String oldVersion = Objects.toString(row.get("KEY_VERSION"), "v1"), next = activeVersion();
+        byte[] bytes =
+                decrypt(
+                        (byte[]) row.get("ENCRYPTED_PFX"),
+                        a.tenant() + ":" + id + ":pfx",
+                        oldVersion);
+        byte[] password = null;
+        try {
+            password =
+                    decrypt(
+                            (byte[]) row.get("ENCRYPTED_PASSWORD"),
+                            a.tenant() + ":" + id + ":password",
+                            oldVersion);
+            repository.rotate(
+                    a.tenant(),
+                    id,
+                    encrypt(bytes, a.tenant() + ":" + id + ":pfx", next),
+                    encrypt(password, a.tenant() + ":" + id + ":password", next),
+                    next);
+            AuditContext.resourceId(id);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+            if (password != null) Arrays.fill(password, (byte) 0);
+        }
+    }
+
+    private byte[] encrypt(byte[] data, String context, String version) {
         try {
             byte[] iv = new byte[12];
             random.nextBytes(iv);
             var cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(
                     Cipher.ENCRYPT_MODE,
-                    new SecretKeySpec(key(), "AES"),
+                    new SecretKeySpec(key(version, context.endsWith(":password")), "AES"),
                     new GCMParameterSpec(128, iv));
             cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
             byte[] encrypted = cipher.doFinal(data);
@@ -322,12 +389,12 @@ public class CertificateService {
         }
     }
 
-    private byte[] decrypt(byte[] data, String context) {
+    private byte[] decrypt(byte[] data, String context, String version) {
         try {
             var cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(
                     Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(key(), "AES"),
+                    new SecretKeySpec(key(version, context.endsWith(":password")), "AES"),
                     new GCMParameterSpec(128, Arrays.copyOf(data, 12)));
             cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
             return cipher.doFinal(Arrays.copyOfRange(data, 12, data.length));

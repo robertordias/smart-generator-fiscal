@@ -45,6 +45,8 @@ public class OfficeService {
         return a.issuer();
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Overview dashboard(
             AuthModels.Account a, UUID issuerId, LocalDate referenceDate, String environment) {
         if (referenceDate.getYear() < 2000 || referenceDate.getYear() > 2100)
@@ -64,12 +66,16 @@ public class OfficeService {
             throw bad("Escolha um período de competência de até 367 dias");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:download')")
     public ExportSummary summary(
             AuthModels.Account a, UUID issuerId, String environment, LocalDate from, LocalDate to) {
         validateAccounting(a, environment, from, to);
         return repository.summary(a.tenant(), scope(a, issuerId), environment, from, to);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:download')")
     @Transactional(readOnly = true)
     public byte[] export(
             AuthModels.Account a, UUID issuerId, String environment, LocalDate from, LocalDate to)

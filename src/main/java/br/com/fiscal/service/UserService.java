@@ -15,6 +15,14 @@ import java.util.*;
 public class UserService {
     private final UserRepository users;
     private final BCryptPasswordEncoder encoder;
+    private MembershipService memberships;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserService(
+            UserRepository users, BCryptPasswordEncoder encoder, MembershipService memberships) {
+        this(users, encoder);
+        this.memberships = memberships;
+    }
 
     public UserService(UserRepository users, BCryptPasswordEncoder encoder) {
         this.users = users;
@@ -22,11 +30,14 @@ public class UserService {
     }
 
     public AuthModels.Account loadByEmail(String email) {
-        return users.activeByEmail(email.strip().toLowerCase(Locale.ROOT))
-                .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas"));
+        var account =
+                users.activeByEmail(email.strip().toLowerCase(Locale.ROOT))
+                        .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas"));
+        return memberships == null ? account : memberships.resolve(account, null);
     }
 
     /** First installation only: never reset an existing account from environment variables. */
+    @org.springframework.transaction.annotation.Transactional
     public void initializeFirstUser(Environment env) {
         String email = env.getProperty("APP_ADMIN_EMAIL", "").strip().toLowerCase(Locale.ROOT);
         if (email.isEmpty() || users.count() != 0) return;

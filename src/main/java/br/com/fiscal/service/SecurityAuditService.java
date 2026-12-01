@@ -18,6 +18,8 @@ public class SecurityAuditService {
     /** A failed business transaction must not roll back the request/security trail. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(RequestEvent event) {
-        repository.insert(event);
+        try (var ignored = br.com.fiscal.security.tenant.TenantContext.use(event.actor())) {
+            repository.insert(event);
+        }
     }
 }

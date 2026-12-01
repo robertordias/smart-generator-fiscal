@@ -298,3 +298,16 @@ O sistema usa o A1 vinculado ao prestador para assinar a DPS e autenticar a cone
 Testes automatizados usam certificados artificiais e respostas controladas. Verificações reais de conexão e rejeições oficiais foram executadas durante o desenvolvimento; a aceitação de todos os cenários fiscais continua pendente. O conector atende ao Padrão Nacional, sem conectores municipais próprios que garantam cobertura de todo município/cenário do Brasil.
 
 A3, NF-e de produtos, personalização de logomarca por escritório e gestão avançada de contas permanecem no escopo futuro. Preserve a `NFSE_MASTER_KEY` para continuar lendo os A1 cadastrados. `.env`, certificados reais, bancos locais, dados de clientes e dependências geradas não devem ser enviados ao Git.
+
+
+## Segurança e autenticação OIDC
+
+A configuração de segurança utiliza Keycloak local, BFF Spring Security, MFA TOTP, permissões por usuário/empresa, RLS PostgreSQL e auditoria protegida. Não exige assinatura de provedor OAuth, secrets ou mensageria. O modo legado permanece para desenvolvimento; produção exige OIDC e RLS.
+
+- [Autenticação e permissões](docs/AUTHENTICATION.md)
+- [Docker, HTTPS e migração](docs/DEPLOYMENT.md)
+- [Arquitetura](docs/ARCHITECTURE.md) e [segurança](docs/SECURITY.md)
+- [Modelo de ameaças](docs/THREAT_MODEL.md)
+- [Validações, limitações e pendências](docs/security/VALIDATION.md)
+
+Para testar em ambiente novo e isolado: configure `.env.security` a partir de `.env.security.example` e execute `docker compose --env-file .env.security -f compose.security.yaml up --build -d`. Acesse `http://127.0.0.1:3000`. Esse compose não reutiliza o banco anterior. Instruções de produção e identidade fictícia estão no guia de hospedagem.

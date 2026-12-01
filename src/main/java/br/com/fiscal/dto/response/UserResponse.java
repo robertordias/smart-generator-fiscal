@@ -7,4 +7,8 @@ public record UserResponse(
         java.util.UUID tenantId,
         java.util.UUID issuerId,
         String role,
-        String mode) {}
+        String mode,
+        String securityRole,
+        java.util.Set<String> permissions,
+        java.util.Set<java.util.UUID> companyIds,
+        boolean allCompanies) {}

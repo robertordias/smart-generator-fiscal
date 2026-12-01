@@ -21,8 +21,16 @@ public final class CertificateModels {
             String status) {}
 
     public record Material(
-            PrivateKey privateKey, X509Certificate certificate, KeyStore store, char[] password)
+            PrivateKey privateKey,
+            X509Certificate certificate,
+            KeyStore store,
+            char[] password) // gitleaks:allow -- Java type/parameter declarations only
             implements AutoCloseable {
+        @Override
+        public String toString() {
+            return "CertificateMaterial[PROTECTED]";
+        }
+
         public void close() {
             Arrays.fill(password, '\0');
         }

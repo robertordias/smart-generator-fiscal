@@ -38,11 +38,12 @@ public class CertificateRepository {
             String fingerprint,
             OffsetDateTime expires,
             byte[] encrypted,
-            byte[] encryptedPassword) {
+            byte[] encryptedPassword,
+            String version) {
         return db.update(
                 "INSERT INTO"
-                    + " fiscal_certificate(id,tenant_id,label,holder_tax_id,fingerprint,expires_at,encrypted_pfx,encrypted_password,status)"
-                    + " VALUES(?,?,?,?,?,?,?,?,?)",
+                    + " fiscal_certificate(id,tenant_id,label,holder_tax_id,fingerprint,expires_at,encrypted_pfx,encrypted_password,status,key_version)"
+                    + " VALUES(?,?,?,?,?,?,?,?,?,?)",
                 id,
                 tenant,
                 label,
@@ -51,7 +52,8 @@ public class CertificateRepository {
                 expires,
                 encrypted,
                 encryptedPassword,
-                "ACTIVE");
+                "ACTIVE",
+                version);
     }
 
     public List<Map<String, Object>> findActive(UUID tenant, UUID id) {
@@ -64,6 +66,25 @@ public class CertificateRepository {
     public int revoke(UUID tenant, UUID id) {
         return db.update(
                 "UPDATE fiscal_certificate SET status='REVOKED' WHERE tenant_id=? AND id=?",
+                tenant,
+                id);
+    }
+
+    public List<Map<String, Object>> lockActive(UUID tenant, UUID id) {
+        return db.queryForList(
+                "SELECT * FROM fiscal_certificate WHERE tenant_id=? AND id=? AND status='ACTIVE'"
+                        + " FOR UPDATE",
+                tenant,
+                id);
+    }
+
+    public void rotate(UUID tenant, UUID id, byte[] encrypted, byte[] password, String version) {
+        db.update(
+                "UPDATE fiscal_certificate SET encrypted_pfx=?,encrypted_password=?,key_version=?"
+                        + " WHERE tenant_id=? AND id=?",
+                encrypted,
+                password,
+                version,
                 tenant,
                 id);
     }

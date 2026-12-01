@@ -29,8 +29,59 @@ public class HttpNationalGateway implements NationalGateway {
         this.json = json;
     }
 
+    private final java.util.Map<String, io.github.resilience4j.circuitbreaker.CircuitBreaker>
+            breakers = new java.util.concurrent.ConcurrentHashMap<>();
+    private final io.github.resilience4j.retry.Retry queryRetry =
+            io.github.resilience4j.retry.Retry.of(
+                    "fiscal-read",
+                    io.github.resilience4j.retry.RetryConfig.<Reply>custom()
+                            .maxAttempts(3)
+                            .intervalFunction(
+                                    io.github.resilience4j.core.IntervalFunction
+                                            .ofExponentialRandomBackoff(200L, 2.0, 0.5, 2000L))
+                            .retryExceptions(java.io.IOException.class)
+                            .ignoreExceptions(javax.net.ssl.SSLException.class)
+                            .retryOnResult(
+                                    r ->
+                                            r.status() == 502
+                                                    || r.status() == 503
+                                                    || r.status() == 504)
+                            .build());
+
     @Override
     public Reply exchange(
+            String environment,
+            String method,
+            String path,
+            String payload,
+            CertificateModels.Material material)
+            throws Exception {
+        if (!java.util.Set.of("GET", "POST").contains(method)
+                || !path.matches("nfse|dps/DPS[0-9]+|nfse/[0-9]{50}(?:/eventos(?:/101101)?)?"))
+            throw new IllegalArgumentException("Destino fiscal inválido");
+        var breaker =
+                breakers.computeIfAbsent(
+                        environment,
+                        key ->
+                                io.github.resilience4j.circuitbreaker.CircuitBreaker.of(
+                                        key,
+                                        io.github.resilience4j.circuitbreaker.CircuitBreakerConfig
+                                                .<Reply>custom()
+                                                .slidingWindowSize(20)
+                                                .minimumNumberOfCalls(5)
+                                                .waitDurationInOpenState(
+                                                        java.time.Duration.ofSeconds(30))
+                                                .recordExceptions(java.io.IOException.class)
+                                                .recordResult(r -> ((Reply) r).status() >= 500)
+                                                .build()));
+        java.util.concurrent.Callable<Reply> call =
+                () ->
+                        breaker.executeCallable(
+                                () -> exchangeOnce(environment, method, path, payload, material));
+        return method.equals("GET") ? queryRetry.executeCallable(call) : call.call();
+    }
+
+    protected Reply exchangeOnce(
             String environment,
             String method,
             String path,
@@ -51,9 +102,13 @@ public class HttpNationalGateway implements NationalGateway {
                         .build()) {
             var request =
                     HttpRequest.newBuilder(settings.endpoint(environment, path))
-                            .timeout(Duration.ofSeconds(45))
+                            .timeout(Duration.ofSeconds(method.equals("GET") ? 15 : 45))
                             .header("Accept", "application/json")
-                            .header("User-Agent", "SA-Trindade/0.2");
+                            .header("User-Agent", "Smart-Generator-Fiscal/1.0")
+                            .header(
+                                    "X-Correlation-ID",
+                                    br.com.fiscal.infrastructure.AuditContext.requestId()
+                                            .toString());
             if (method.equals("POST"))
                 request.header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
@@ -62,14 +117,7 @@ public class HttpNationalGateway implements NationalGateway {
             try {
                 response = client.send(request.build(), info -> new LimitedBody());
             } catch (java.io.IOException ex) {
-                String detail =
-                        String.valueOf(ex.getMessage())
-                                .replaceAll("[\\r\\n]", " ")
-                                .replaceAll("[0-9]{11,}", "[identificador]");
-                log.warn(
-                        "Falha de transporte NFS-e: {}: {}",
-                        ex.getClass().getSimpleName(),
-                        detail.substring(0, Math.min(300, detail.length())));
+                log.warn("event=FISCAL_TRANSPORT_FAILURE type={}", ex.getClass().getSimpleName());
                 throw ex;
             }
             try {

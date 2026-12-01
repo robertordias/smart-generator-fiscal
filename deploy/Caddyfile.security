@@ -1,0 +1,15 @@
+{
+    email {$TLS_EMAIL}
+}
+{$SITE_DOMAIN} {
+    encode zstd gzip
+    header Strict-Transport-Security "max-age=31536000"
+    reverse_proxy frontend:8080
+}
+{$AUTH_DOMAIN} {
+    header Strict-Transport-Security "max-age=31536000"
+    # Administração do Keycloak deve ocorrer por túnel/rede de administração.
+    @admin path /admin /admin/*
+    respond @admin 403
+    reverse_proxy keycloak:8080
+}

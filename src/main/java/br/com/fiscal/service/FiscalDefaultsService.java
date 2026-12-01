@@ -25,6 +25,8 @@ public class FiscalDefaultsService {
         this.issuerService = issuerService;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     @Transactional
     public FiscalDefaults defaults(AuthModels.Account a, UUID id, DefaultsInput v) {
         AccessPolicy.requireManager(a);
@@ -36,6 +38,8 @@ public class FiscalDefaultsService {
         return defaults;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     @Transactional
     public FiscalDefaults updateDefaults(
             AuthModels.Account a, UUID id, UUID defaultsId, int version, DefaultsInput v) {
@@ -69,16 +73,22 @@ public class FiscalDefaultsService {
                                         "Sem padrão vigente na competência"));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public FiscalDefaults effectiveDefaults(
             AuthModels.Account a, UUID id, LocalDate competence, String variantName) {
         issuerService.issuer(a, id, false);
         return resolve(a, id, competence, variantName);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public FiscalDefaults effectiveDefaults(AuthModels.Account a, UUID id, LocalDate competence) {
         return effectiveDefaults(a, id, competence, "Padrão");
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public List<FiscalDefaults> services(AuthModels.Account a, UUID id, LocalDate competence) {
         issuerService.issuer(a, id, false);
         return policies.variants(a.tenant(), id, competence).stream()

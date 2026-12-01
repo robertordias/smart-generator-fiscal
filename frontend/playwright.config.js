@@ -27,20 +27,20 @@ export default defineConfig({
   },
   webServer: externalBase ? undefined : [
     {
-      command: 'java -jar ../target/emissor-fiscal-0.1.0.jar --server.port=18081 --spring.datasource.url=jdbc:h2:mem:frontend_e2e',
+      command: 'java -jar ../target/emissor-fiscal-0.1.0.jar --server.port=18081 --spring.datasource.url="jdbc:h2:mem:frontend_e2e;DB_CLOSE_DELAY=-1"',
       url: 'http://127.0.0.1:18081/api/me',
       env: {
-        APP_ADMIN_EMAIL: 'contador@example.test', APP_ADMIN_PASSWORD: 'frontend-test-password', APP_TENANT_ID: '00000000-0000-0000-0000-000000000099', APP_COOKIE_SECURE: 'false',
+        APP_ADMIN_EMAIL: 'contador@example.test', APP_ADMIN_PASSWORD: 'frontend-test-password', APP_TENANT_ID: '00000000-0000-0000-0000-000000000099', APP_COOKIE_SECURE: 'false', APP_RATE_LIMIT_ENABLED: 'false', APP_AUTH_MODE: 'legacy',
         NFSE_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', NFSE_ICP_TRUSTSTORE: fiscalTrust,
         NFSE_ICP_TRUSTSTORE_PASSWORD: 'test-only-password', NFSE_CHECK_REVOCATION: 'false', NFSE_ENVIRONMENT: 'HOMOLOGACAO', NFSE_PRODUCTION_ENABLED: 'false',
       },
-      reuseExistingServer: false, timeout: 30000, stdout: 'ignore',
+      reuseExistingServer: false, timeout: 30000, stdout: process.env.E2E_SERVER_LOGS === 'true' ? 'pipe' : 'ignore',
     },
     {
       command: process.env.E2E_PREVIEW === 'true' ? 'npm run preview -- --port 5174' : 'npm run dev -- --port 5174',
       url: 'http://127.0.0.1:5174',
       env: { BACKEND_URL: 'http://127.0.0.1:18081' },
-      reuseExistingServer: false, timeout: 30000, stdout: 'ignore',
+      reuseExistingServer: false, timeout: 30000, stdout: process.env.E2E_SERVER_LOGS === 'true' ? 'pipe' : 'ignore',
     },
   ],
 });

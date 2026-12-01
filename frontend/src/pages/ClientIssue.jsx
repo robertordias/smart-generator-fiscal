@@ -16,13 +16,13 @@ function Issue({ user }) {
   const { api } = useAuth();
   const storageKey = `fiscal:client-issue:v1:${user.tenantId}:${user.username}:${user.issuerId}`;
   const [form, setForm] = useState(() => {
-    try { const saved = JSON.parse(localStorage.getItem(storageKey)); if (saved?.version === 1 && saved.form && typeof saved.form.competence === 'string') return { ...empty(), ...Object.fromEntries(Object.entries(saved.form).filter(([k,v]) => Object.hasOwn(empty(), k) && typeof v === 'string')) }; } catch { /* Start a clean form if unavailable. */ }
+    try { const saved = JSON.parse(localStorage.getItem(storageKey)); if (saved?.version === 1 && saved.form && (!saved.updatedAt || Date.now()-Date.parse(saved.updatedAt)>86400000)) { const minimal={...empty(),noteId:saved.form.noteId||'',draftId:saved.form.draftId||''}; localStorage.setItem(storageKey,JSON.stringify({version:1,updatedAt:new Date().toISOString(),form:minimal})); return minimal; } if (saved?.version === 1 && saved.form && typeof saved.form.competence === 'string') return { ...empty(), ...Object.fromEntries(Object.entries(saved.form).filter(([k,v]) => Object.hasOwn(empty(), k) && typeof v === 'string')) }; } catch { /* Start a clean form if unavailable. */ }
     return empty();
   });
   const [storageError, setStorageError] = useState(false);
   function commit(next) {
     setForm(next);
-    try { localStorage.setItem(storageKey, JSON.stringify({ version: 1, form: next })); setStorageError(false); }
+    try { localStorage.setItem(storageKey, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), form: next })); setStorageError(false); }
     catch { setStorageError(true); }
   }
   function field(key, value) { commit({ ...form, [key]: value, draftId: '', key: '', signature: '' }); setDraft(null); }

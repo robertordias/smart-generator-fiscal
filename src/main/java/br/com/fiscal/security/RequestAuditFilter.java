@@ -30,7 +30,9 @@ public class RequestAuditFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (!path.startsWith("/api/")) return true;
+        if (!path.startsWith("/api/")
+                && !path.startsWith("/login/oauth2/code/")
+                && !path.startsWith("/oauth2/authorization/")) return true;
         return "GET".equals(request.getMethod())
                 && Set.of(
                                 "/api/auth/session",
@@ -49,6 +51,11 @@ public class RequestAuditFilter extends OncePerRequestFilter {
                         && authentication.getPrincipal() instanceof AuthModels.Account account
                 ? account
                 : null;
+    }
+
+    private String sourceIp(HttpServletRequest request) {
+        String ip = request.getRemoteAddr();
+        return ip != null && ip.length() <= 45 && ip.matches("[0-9a-fA-F:.%]+") ? ip : null;
     }
 
     private UUID resourceId(HttpServletRequest request) {
@@ -87,7 +94,10 @@ public class RequestAuditFilter extends OncePerRequestFilter {
             throw ex;
         } finally {
             try {
-                int status = failed && response.getStatus() < 400 ? 500 : response.getStatus();
+                int status =
+                        request.getAttribute("audit.authStatus") instanceof Integer authStatus
+                                ? authStatus
+                                : failed && response.getStatus() < 400 ? 500 : response.getStatus();
                 Object pattern =
                         request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
                 // Log the server's route template, never an actual URL or query string
@@ -97,7 +107,12 @@ public class RequestAuditFilter extends OncePerRequestFilter {
                                         && value.startsWith("/api/")
                                         && value.length() <= 160
                                 ? value
-                                : "/api/**";
+                                : request.getRequestURI().startsWith("/login/oauth2/code/")
+                                        ? "/login/oauth2/code/**"
+                                        : request.getRequestURI()
+                                                        .startsWith("/oauth2/authorization/")
+                                                ? "/oauth2/authorization/**"
+                                                : "/api/**";
                 String method =
                         METHODS.contains(request.getMethod()) ? request.getMethod() : "OTHER";
                 long duration = Math.max(0, (System.nanoTime() - start) / 1_000_000);
@@ -107,7 +122,14 @@ public class RequestAuditFilter extends OncePerRequestFilter {
                 try {
                     audit.record(
                             new RequestEvent(
-                                    requestId, actor, resourceId, method, route, status, duration));
+                                    requestId,
+                                    actor,
+                                    resourceId,
+                                    method,
+                                    route,
+                                    status,
+                                    duration,
+                                    sourceIp(request)));
                 } catch (RuntimeException unavailable) {
                     AuditLog.unavailable(requestId);
                 }

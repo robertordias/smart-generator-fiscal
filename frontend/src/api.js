@@ -32,6 +32,7 @@ export function createApi(csrfToken = null, onUnauthorized = () => {}) {
         404: 'O registro não foi encontrado ou você não tem acesso a ele.',
         409: 'Este registro já existe. Revise os dados antes de tentar novamente.',
         413: 'O arquivo excede o limite de 1 MB.',
+        429: 'Muitas requisições. Aguarde um minuto e tente novamente.',
         422: 'Não existe configuração fiscal vigente para a competência selecionada.',
         500: 'O servidor encontrou um problema. Tente novamente em instantes.',
         502: 'O backend Java não está disponível. Inicie o servidor e tente novamente.',

@@ -92,6 +92,7 @@ public class NfseSettings {
                 || !host.equals(base.getHost())
                 || base.getUserInfo() != null
                 || base.getQuery() != null
+                || base.getFragment() != null
                 || (base.getPort() != -1 && base.getPort() != 443))
             throw bad("O endpoint deve usar HTTPS e o domínio oficial do ambiente");
         return URI.create(base.toString().replaceAll("/+$", "") + "/" + path);

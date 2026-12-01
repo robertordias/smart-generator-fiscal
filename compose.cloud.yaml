@@ -1,3 +1,4 @@
+# Legado: para produção OIDC/RLS use compose.security.yaml + compose.security.production.yaml.
 # Arquivo independente: não combine com compose.yaml, que publica portas locais.
 name: emissor-fiscal-cloud
 services:
@@ -25,6 +26,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-fiscal}
       DB_USER: ${DB_USER:-fiscal}
       DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      APP_ENVIRONMENT: production
       SERVER_ADDRESS: 0.0.0.0
       PORT: 8080
       APP_PUBLIC_URL: https://${SITE_DOMAIN:?Defina SITE_DOMAIN com seu domínio}

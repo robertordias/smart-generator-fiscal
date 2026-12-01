@@ -27,11 +27,15 @@ public class RecipientService {
         this.issuerService = issuerService;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public List<SavedRecipient> recipients(AuthModels.Account a, UUID id) {
         issuerService.issuer(a, id, false);
         return recipients.list(a.tenant(), id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     @Transactional
     public SavedRecipient createRecipient(
             AuthModels.Account a, UUID id, NfseModels.Recipient input) {
@@ -48,6 +52,8 @@ public class RecipientService {
         return recipient;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     @Transactional
     public SavedRecipient updateRecipient(
             AuthModels.Account a, UUID id, UUID recipientId, NfseModels.Recipient input) {
@@ -78,6 +84,8 @@ public class RecipientService {
         return recipient;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public List<RecipientCatalog> recipientCatalog(AuthModels.Account a) {
         AccessPolicy.requireManager(a);
         var result = new LinkedHashMap<UUID, RecipientCatalog>();
@@ -94,6 +102,8 @@ public class RecipientService {
                 .toList();
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'company:manage')")
     @Transactional
     public Map<String, Integer> linkRecipient(
             AuthModels.Account a, UUID recipientId, RecipientLinks input) {

@@ -84,18 +84,24 @@ public class ClientEmissionService {
         return a.issuer();
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'user:manage')")
     public Settings configuration(AuthModels.Account a, UUID id) {
         AccessPolicy.requireManager(a);
         issuerService.issuer(a, id, false);
         return read(a, id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'user:manage')")
     public AccessLink accessLink(AuthModels.Account a, UUID id) {
         AccessPolicy.requireManager(a);
         issuerService.issuer(a, id, false);
         return new AccessLink(settings.clientAccessUrl(id), true);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'user:manage')")
     @Transactional
     public Settings configure(AuthModels.Account a, UUID id, Settings input) {
         AccessPolicy.requireManager(a);
@@ -124,12 +130,16 @@ public class ClientEmissionService {
         return saved;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'user:manage')")
     public List<ClientUser> users(AuthModels.Account a, UUID id) {
         AccessPolicy.requireManager(a);
         issuerService.issuer(a, id, false);
         return users.users(a.tenant(), id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'user:manage')")
     @Transactional
     public ClientUser createUser(AuthModels.Account a, UUID id, NewUser input) {
         AccessPolicy.requireManager(a);
@@ -155,6 +165,8 @@ public class ClientEmissionService {
         return new ClientUser(userId, email, input.name().strip(), true);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public Setup setup(AuthModels.Account a, LocalDate competence) {
         UUID issuer = client(a);
         var config = read(a, issuer);
@@ -184,6 +196,8 @@ public class ClientEmissionService {
                 models);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     @Transactional
     public FiscalModels.Draft draft(AuthModels.Account a, String key, Input input) {
         UUID issuer = client(a);
@@ -288,12 +302,16 @@ public class ClientEmissionService {
         return new InvoiceForm.Tax(rate.signum() > 0, rate, amount);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:read')")
     public FiscalModels.Draft getDraft(AuthModels.Account a, UUID id) {
         client(a);
         nfse.requireClientDraft(a, id, false);
         return draftService.getDraft(a, id);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize(
+            "@permissions.allowed(#a, 'fiscal:create')")
     public NfseModels.Note prepare(AuthModels.Account a, UUID id) {
         client(a);
         return nfse.prepareClient(a, id);

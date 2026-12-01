@@ -9,6 +9,7 @@ abstract class DatabaseTestSupport {
 
     @DynamicPropertySource
     static void testDatabase(DynamicPropertyRegistry registry) {
+        registry.add("APP_RATE_LIMIT_ENABLED", () -> "false");
         registry.add("APP_ADMIN_EMAIL", () -> "contador@example.test");
         String url = System.getenv("TEST_POSTGRES_URL");
         if (url != null && !url.isBlank()) {
