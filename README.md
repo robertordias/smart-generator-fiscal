@@ -311,3 +311,8 @@ A configuração de segurança utiliza Keycloak local, BFF Spring Security, MFA 
 - [Validações, limitações e pendências](docs/security/VALIDATION.md)
 
 Para testar em ambiente novo e isolado: configure `.env.security` a partir de `.env.security.example` e execute `docker compose --env-file .env.security -f compose.security.yaml up --build -d`. Acesse `http://127.0.0.1:3000`. Esse compose não reutiliza o banco anterior. Instruções de produção e identidade fictícia estão no guia de hospedagem.
+
+
+## Arquitetura React
+
+O frontend está organizado em views, controllers com hooks, services por domínio, models, DTOs, contexto de sessão, regras financeiras e utilitários compartilhados. As telas são carregadas sob demanda. Veja [a arquitetura e os comandos de teste](docs/FRONTEND-ARCHITECTURE.md).
