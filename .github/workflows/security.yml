@@ -27,7 +27,7 @@ jobs:
         working-directory: frontend
       - run: npm audit --audit-level=high
         working-directory: frontend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fiscal-java-artifact
           path: target/emissor-fiscal-0.1.0.jar
